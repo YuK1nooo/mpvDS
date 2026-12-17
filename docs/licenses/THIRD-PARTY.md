@@ -118,15 +118,58 @@ Prebuilt AAR SHA-256 is `fa08a17a36701c504409abe2dbfa1da2949589c4a647f56101c25a6
 
 ## Other native libraries
 
-| Library | Artifact | License / notice source |
+Full source/version evidence and the upstream license-copy hashes are in
+[`native-libraries.md`](native-libraries.md).
+
+| Library | Artifact / verified version | License / notice source |
 | --- | --- | --- |
-| `libmediainfo.so`, `libzen.so` | `io.github.marlboro-advance:mediainfo-android:1.0.2` | MediaInfo BSD-2-Clause; ZenLib zlib-style. Notices available in upstream distributions; verify before APK publication. |
-| `libtorrent4j.so` | `org.libtorrent4j:libtorrent4j:2.1.0-39` | BSD-3-Clause for libtorrent4j/libtorrent; bundled libtorrent/OpenSSL notices still need collection. |
-| `libarchive-jni.so` | `me.zhanghai.android.libarchive:library:1.1.7` | BSD-style libarchive notice; verify before APK publication. |
+| `libmediainfo.so`, `libzen.so` | `io.github.marlboro-advance:mediainfo-android:1.0.2`; MediaInfo 25.09.0, ZenLib 0.4.41 | Wrapper BSD-2-Clause (`mediainfoAndroid-1.0.2-LICENSE.txt`); MediaInfo BSD-2-Clause (`MediaInfo-25.09.0-LICENSE.txt`); ZenLib zlib-style (`ZenLib-0.4.41-LICENSE.txt`). Candidate arm64 libraries are byte-identical to the AAR JNI files. |
+| `libtorrent4j.so` | `org.libtorrent4j:libtorrent4j:2.1.0-39` + `libtorrent4j-android-arm64:2.1.0-39`; libtorrent4j 2.1.0-39, libtorrent pinned snapshot reports 2.1.0.0, Boost 1.90.0, OpenSSL 3.5.5, plus the statically linked libdatachannel stack listed below | libtorrent4j MIT (`libtorrent4j-2.1.0-39-LICENSE.txt`); libtorrent BSD-3-Clause (`libtorrent-2.1.0.0-LICENSE.txt`); Boost BSL-1.0 (`Boost-1.90.0-LICENSE.txt`); OpenSSL Apache-2.0 (`OpenSSL-3.5.5-LICENSE.txt`, `OpenSSL-3.5.5.md`); libdatachannel MPL-2.0, libjuice MPL-2.0, usrsctp BSD-3-Clause and plog MIT as listed below. The candidate library is the AGP-stripped form of the upstream arm64 JAR entry. |
+| `libarchive-jni.so` | `me.zhanghai.android.libarchive:library:1.1.7`; libarchive 3.8.8, plus the statically linked bzip2, xz/liblzma, LZ4, Zstandard, Mbed TLS and platform zlib listed below | Wrapper Apache-2.0 (`Apache-2.0.txt`); libarchive BSD-2-Clause (`libarchive-3.8.8-LICENSE.txt`); bzip2 License (`bzip2-1.0.8-LICENSE.txt`); xz 0BSD (`xz-5.8.4-COPYING.0BSD.txt`); LZ4 BSD-2-Clause (`lz4-1.10.0-LICENSE.txt`); Zstandard BSD-3-Clause (`zstd-1.5.7-LICENSE.txt`); Mbed TLS Apache-2.0 (`mbedtls-3.6.7-LICENSE.txt`); zlib License (`zlib-1.3.2-LICENSE.txt`). Candidate arm64 library is byte-identical to the AAR JNI file. |
 | `libc++_shared.so` | Android NDK via mpvlibAndroid | Apache-2.0 with LLVM exception / Android NDK notices. |
 | AndroidX path and Media3 JNI | Gradle dependencies | Apache-2.0. |
 | `libytdl.so` | Built in `app/src/main/cpp/ytdl_wrapper.c` | Project source under AGPL-3.0-or-later. |
 
-Kotlin/Android dependency licenses are defined by the declared Gradle artifacts. An
-exhaustive transitive-notice bundle is not produced in the source-only stage; see the
-audit report for APK blockers.
+### libarchive bundled components
+
+The pinned `libarchive-android` wrapper CMake compiles and links its `external/*` sources
+as static libraries into `libarchive-jni.so`, and links the Android NDK platform `libz.a`.
+The following are actual members of the candidate ARM64 `libarchive-jni.so`:
+
+- bzip2 1.0.8 — bzip2 License (`bzip2-1.0.8-LICENSE.txt`).
+- xz/liblzma 5.8.4 — 0BSD (`xz-5.8.4-COPYING.0BSD.txt`).
+- LZ4 1.10.0 — BSD-2-Clause (`lz4-1.10.0-LICENSE.txt`).
+- Zstandard 1.5.7 — BSD-3-Clause (`zstd-1.5.7-LICENSE.txt`), using the BSD option of the
+  upstream dual BSD-3-Clause / GPL-2.0 license.
+- Mbed TLS 3.6.7 — Apache-2.0 OR GPL-2.0-or-later (`mbedtls-3.6.7-LICENSE.txt`); this
+  project relies on the Apache-2.0 option.
+- zlib from Android NDK `27.3.13750724` (`libz.a`, library version string
+  `1.3.2.1-motley`) — zlib License (`zlib-1.3.2-LICENSE.txt`, the upstream
+  `madler/zlib` v1.3.2 text carrying the same 1995–2026 Jean-loup Gailly and Mark Adler
+  notice).
+
+Pin commits and binary-string evidence are recorded in
+[`native-libraries.md`](native-libraries.md).
+
+### libtorrent4j WebRTC transitive stack
+
+The upstream `libtorrent4j` `b2-arm64` recipe builds libtorrent with its bundled
+`libdatachannel` option. The pinned libtorrent/libdatachannel build scripts configure
+RTC media and WebSocket as disabled, and the candidate `libtorrent4j.so` contains
+libdatachannel, libjuice, usrsctp and plog symbols. The actual statically linked components
+are:
+
+- libdatachannel 0.24.1 — MPL-2.0 (`libdatachannel-0.24.1-LICENSE.txt`).
+- libjuice 1.7.0 — MPL-2.0 (`libjuice-1.7.0-LICENSE.txt`).
+- usrsctp 0.9.5.0 — BSD-3-Clause (`usrsctp-0.9.5.0-LICENSE.md`).
+- plog 1.1.10 — MIT (`plog-1.1.10-LICENSE.txt`).
+
+The optional libsrtp and nlohmann/json submodules were not embedded because data-channel
+media and WebSocket support are disabled in the pinned build; that record is retained in
+[`native-libraries.md`](native-libraries.md).
+
+Kotlin/Android dependency licenses are defined by the declared Gradle artifacts. This
+repository is not yet accompanied by an exhaustive notice bundle for every transitive
+JVM/AndroidX/Media3 dependency; that remains part of final APK packaging. The native
+components found inside the pinned ARM64 binaries are now covered by the texts in this
+directory and by the release attachment identified in the release audit report.

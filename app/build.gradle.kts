@@ -308,6 +308,11 @@ androidComponents {
   }
 
   onVariants { variant ->
+    // Keep GitHub releases independent of upstream and existing debug installations.
+    if (variant.name == "standardRelease") {
+      variant.applicationId.set("io.github.yuk1nooo.mpvds")
+    }
+
     val isUniversalOnly =
       variant.productFlavors.any { (dimension, flavor) ->
         dimension == "distribution" && flavor in universalOnlyDistributions

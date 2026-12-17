@@ -1,71 +1,63 @@
-# mpvDS
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg">
+    <img src="docs/brand/lockup-light.svg" alt="mpvDS" width="310">
+  </picture>
+</p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg">
-  <img src="docs/brand/lockup-light.svg" alt="mpvDS" width="360">
-</picture>
+<p align="center">
+  <strong>Media on top. Controls below.</strong><br>
+  上屏看内容，下屏管播放。
+</p>
 
-[English](README.en.md)
+<p align="center">
+  <a href="#english">English</a> · <a href="#简体中文">简体中文</a> ·
+  <a href="#controls">Controls / 按键</a> ·
+  <a href="BUILDING.md">Build / 构建</a>
+</p>
 
-> **当前状态（v0.2.17 源码阶段）**：本仓库当前仅准备公开**源代码**，**尚未发布正式 APK 或二进制安装包**。
-> v0.2.17 的构建日志属于本地开发/验证记录，不代表存在可供下载的正式构建。下面提到的播放、投屏、
-> 字幕、音频可视化等功能描述的是源码已实现的能力，而不是已发布的安装包承诺。
+<p align="center">
+  <strong>Source only — no official APK yet.</strong><br>
+  当前仅公开源码，尚未提供正式 APK。
+</p>
 
-mpvDS 是面向 Android 手机、平板、电视和双屏掌机的媒体播放器。项目基于
-[Riteshp2001/mpvRx](https://github.com/Riteshp2001/mpvRx) 的 mpvRx 代码与历史，并沿用其
-实际构建依赖 [Riteshp2001/mpvlibAndroid](https://github.com/Riteshp2001/mpvlibAndroid) 的公开
-v1.1.11.1 Release（与 `settings.gradle.kts`、`docs/licenses/mpvlibAndroid-1.1.11.1.md` 一致），
-在原有播放内核和界面基础上继续开发，并修复播放器内部焦点、设置面板、双屏操控提示等问题。
+## English
 
-## 功能概览（源码能力）
+**mpvDS** is a dual-screen media player for AYN Thor. While a video plays on the top screen, use the lower screen to change subtitles, switch audio tracks or pick the next episode. In the music library, browse below and preview artwork above without interrupting the current song.
 
-- **播放**：基于 libmpv / FFmpeg 的本地与网络媒体播放、硬解/软解切换、字幕、音轨、播放列表和
-  进度记忆。
-- **媒体库**：视频、音乐、文件夹浏览；播放列表、最近添加、播放历史；截帧图库与个人资料页。
-- **双屏掌机**：上下屏独立界面、双屏提示栏、焦点记忆、手势/按键映射与手柄设置。
-- **音频可视化**：Blob、Galaxy、Particle 等可视化样式与音频响应。
-- **字幕与扩展**：在线字幕搜索、OpenSubtitles/字幕源、yt-dlp 运行时安装、AI 相关可选功能。
+Video and music share the same controls. **L1 / R1** change episodes or tracks. Push the **right stick** up or down for volume, left or right to preview a new position. Release to seek, or press **B** to cancel.
 
-## 当前不提供的内容
+## 简体中文
 
-- 不提供正式签名 APK、成品下载链接或自动更新服务。
-- 不提供预编译的发布版二进制；`releases/` 目录不随本仓库公开。
-- 不提供应用内"关于/捐赠/反馈"中指向旧项目身份或旧项目的下载入口。
+**mpvDS** 是为 AYN Thor 设计的双屏播放器。看视频时，上屏保留完整画面，下屏可以换字幕、切音轨、选下一集。听歌时，在下屏浏览曲库，上屏跟着选框预览封面和曲目信息，正在听的歌不会被打断。
 
-## 文档
+看剧和听歌用同一套按键。**L1 / R1** 切集或切歌，**右摇杆**上下调音量，左右预览播放位置。回中跳转，取消按 **B**。
 
-- [第三方组件与许可声明](NOTICE.md)
-- [第三方许可映射与来源说明](docs/licenses/THIRD-PARTY.md)
-- [本地构建说明](BUILDING.md)
-- [隐私说明（源码阶段草案）](docs/PRIVACY.md)
-- [变更记录](CHANGELOG.md)
+<a id="controls"></a>
 
-## 构建
+## Playback controls · 播放控制
 
-需要 JDK 17+、Android SDK（compileSdk 36）和 NDK 27+，构建使用项目自带的 Gradle Wrapper。
-离线/受限网络环境可参考 [BUILDING.md](BUILDING.md) 中的国内镜像和本地依赖缓存说明。不要使用
-未经核实的第三方二进制替换 `libmpv.so`、`libpython.so` 或 QuickJS 库。
+| Button · 按键 | Video · 视频 | Music · 音乐 |
+| --- | --- | --- |
+| **L1 / R1** | Previous / next video or chapter · 切集或章节 | Previous / next track · 切歌 |
+| **Right stick ↑ ↓** · 右摇杆 | Volume · 音量 | Volume · 音量 |
+| **Right stick ← →** · 右摇杆 | Seek · 调进度 | Seek · 调进度 |
+| **START** | Play / pause · 播放或暂停 | Play / pause · 播放或暂停 |
+| **SELECT** | More · 更多选项 | More · 更多选项 |
+| **X** | Subtitles · 字幕 | Favorite · 收藏 |
+| **Y** | Audio tracks · 音轨 | Queue · 播放队列 |
 
-## 归属与致敬
+**Library · 媒体库**<br>
+D-pad / left stick to browse, **A** to open or play, **B** to go back. **L1 / R1** switch pages. **L2 / R2** switch music categories.<br>
+十字键或左摇杆移动，**A** 打开或播放，**B** 返回。**L1 / R1** 切换主页面，**L2 / R2** 切换音乐分类。
 
-- 上游项目：[mpvRx](https://github.com/Riteshp2001/mpvRx)（AGPL-3.0-or-later）。
-- 原生播放库：实际构建来源为
-  [Riteshp2001/mpvlibAndroid](https://github.com/Riteshp2001/mpvlibAndroid) 的公开 v1.1.11.1 Release；
-  mpv 与 FFmpeg 等原始上游的版本、源码与补丁记录见
-  [docs/licenses/mpvlibAndroid-1.1.11.1.md](docs/licenses/mpvlibAndroid-1.1.11.1.md)。
-- 播放内核：[mpv](https://mpv.io/) 与 [FFmpeg](https://ffmpeg.org/)。
-- Python 运行时：CPython 3.13.12（PSF License），由 mpvlibAndroid 的构建配方提供。
-- OpenSSL：3.5.5（Apache-2.0），内嵌于随源码提供的四个 `libpython.so`；许可与来源见
-  [docs/licenses/OpenSSL-3.5.5.md](docs/licenses/OpenSSL-3.5.5.md)。
-- 其余第三方组件与许可证文本见 [NOTICE.md](NOTICE.md) 和 [docs/licenses/THIRD-PARTY.md](docs/licenses/THIRD-PARTY.md)。
+**AYN Thor · Android 8.0+ · ARM64**<br>
+Dual-screen detection currently targets AYN Thor, our primary test device. Other dual-screen handhelds are unverified.<br>
+主要在 AYN Thor 上验证。当前双屏识别针对 Thor，其他双屏掌机尚未完整测试。
 
-应用内"关于"等页面中仍可能保留指向上游仓库的链接，用于说明来源与致谢；本项目不代表上游项目
-官方发布。
+---
 
-## 许可证
+Based on / 基于 [mpvRx](https://github.com/Riteshp2001/mpvRx) · [mpvlibAndroid](https://github.com/Riteshp2001/mpvlibAndroid) · [mpv](https://mpv.io/) · [FFmpeg](https://ffmpeg.org/)
 
-本项目源代码以 **GNU Affero General Public License v3.0 or later** 发布，全文见
-[LICENSE](LICENSE)。`media_format_logos/` 下的原创图标适用该目录内单独的
-[LICENSE.txt](app/src/main/assets/media_format_logos/LICENSE.txt)，不等同于 AGPL。
-第三方组件保留各自许可证，详见 [NOTICE.md](NOTICE.md)。
+[Changelog / 更新记录](CHANGELOG.md) · [Privacy / 隐私](docs/PRIVACY.md) · [AGPL-3.0-or-later](LICENSE) · [Notices / 第三方声明](NOTICE.md) · [Component licenses / 组件许可](docs/licenses/THIRD-PARTY.md) · [Icon license / 图标许可](app/src/main/assets/media_format_logos/LICENSE.txt)

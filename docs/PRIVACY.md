@@ -2,7 +2,7 @@
 
 [English below](#mpvds-privacy-notes-source-stage-draft)
 
-生效/更新日期：2026-12-17　适用版本：v0.2.16 源码树
+生效/更新日期：2026-12-18　适用版本：v0.2.17 源码树
 
 > 本文件是源码阶段的公开说明草案，会随代码变化更新。当前**没有正式发布的 APK**，也没有由
 > mpvDS 项目运营的账户系统、分析平台、广告 SDK 或后端服务器。
@@ -65,14 +65,14 @@
 
 ## 6. 联系
 
-当前源码阶段可通过发布仓库的 Issue 页面反馈隐私问题（仓库正式公开后提供）；本文件不虚构邮箱
-或公司地址。
+当前可通过本仓库的公开 Issue 页面反馈隐私问题：<https://github.com/YuK1nooo/mpvDS/issues>。
+本文件不虚构邮箱或公司地址。
 
 ---
 
 ## mpvDS privacy notes (source-stage draft)
 
-Effective/updated: 2026-12-17 — applies to the v0.2.16 source tree.
+Effective/updated: 2026-12-18 — applies to the v0.2.17 source tree.
 
 > This is a public draft for the source-only stage. **No official APK is published yet**, and
 > the mpvDS project operates no account system, analytics platform, ad SDK or backend server.
@@ -126,5 +126,5 @@ and included in source commits.
 
 ### Contact
 
-Use the repository's issue tracker once the repository is published (no email or company
-address is invented here).
+Use this repository's public issue tracker: <https://github.com/YuK1nooo/mpvDS/issues>
+(no email or company address is invented here).
