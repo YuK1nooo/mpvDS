@@ -2,7 +2,7 @@
 
 This tree is a standard Android Gradle project (`:app`, namespace `app.gyrolet.mpvrx`). The instructions below match the configuration in `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/src/main/cpp/CMakeLists.txt` and `gradle/wrapper/gradle-wrapper.properties`.
 
-mpvDS v0.2.17 is prepared for its first source-only publication; no official APK is provided yet. Local checks covered the arm64-v8a standardDebug build, automated tests, the arm64-v8a standardRelease build and verification of the resulting unsigned APK. Device testing and official signing/packaging remain pending.
+mpvDS v0.2.17 release assets are available from the [GitHub release](https://github.com/YuK1nooo/mpvDS/releases/tag/v0.2.17). Local checks covered the arm64-v8a standardDebug build, automated tests, the arm64-v8a standardRelease build and verification of the resulting unsigned APK. Device testing and official signing/packaging remain pending.
 
 ## Verified environment (2026-12-18, Windows)
 
@@ -105,7 +105,7 @@ python verify/architecture.py
 python verify/DuoDialogCheck.py
 ```
 
-See the release audit (not shipped in this repository) for the recorded v0.2.17 test output, build log and APK verification evidence. No official APK is published with this source tree.
+See the release audit (not shipped in this repository) for the recorded v0.2.17 test output, build log and APK verification evidence. The signed APK is distributed separately through GitHub Releases.
 
 ## Prebuilt native libraries
 

@@ -303,10 +303,18 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
         )
       }
     val navigationTabs = visibleTabs.takeIf { it.size > 1 }.orEmpty()
-    // Fresh starts open on the first tab in the user's order; a tab the user has actually
-    // visited is restored across recreation via rememberSaveable.
-    var persistentSelectedTab by
-      rememberSaveable { mutableStateOf(visibleTabs.firstOrNull() ?: MainTab.HOME) }
+    val duoHostActivity =
+      if (LocalDuoInput.current != null) {
+        androidx.activity.compose.LocalActivity.current as? app.gyrolet.mpvrx.MainActivity
+      } else {
+        null
+      }
+    val localSelectedTab = rememberSaveable { mutableStateOf(visibleTabs.firstOrNull() ?: MainTab.HOME) }
+
+    fun rememberedTab(): MainTab =
+      if (duoHostActivity == null) localSelectedTab.value
+      else duoHostActivity.duoBrowserTab ?: visibleTabs.firstOrNull() ?: MainTab.HOME
+
     val isTelevision =
       app.gyrolet.mpvrx.utils.device.DeviceFormFactor.isTelevision(
         androidx.compose.ui.platform.LocalContext.current,
@@ -362,7 +370,7 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
 
     val initialPageIndex =
       remember(visibleTabs) {
-        visibleTabs.indexOf(persistentSelectedTab).coerceAtLeast(0)
+        visibleTabs.indexOf(rememberedTab()).coerceAtLeast(0)
       }
 
     // The page count and key provider must belong to the same tab snapshot. Reusing the old
@@ -473,12 +481,9 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
       tabNavigationJob = null
       tabContentAlpha.snapTo(1f)
       isDirectTabJumpInProgress = false
-      if (visibleTabs.isEmpty()) {
-        persistentSelectedTab = MainTab.HOME
-        return@LaunchedEffect
-      }
+      if (visibleTabs.isEmpty()) return@LaunchedEffect
 
-      val restorePage = visibleTabs.indexOf(persistentSelectedTab).takeIf { it >= 0 } ?: 0
+      val restorePage = visibleTabs.indexOf(rememberedTab()).takeIf { it >= 0 } ?: 0
       val isRestorePageSettled =
         pagerState.settledPage == restorePage &&
           pagerState.currentPage == restorePage &&
@@ -491,10 +496,11 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
         .collect { page ->
           visibleTabs.getOrNull(page)?.let { settledTab ->
             // Returning from a child route can recompose Music without switching main tabs.
-            if (settledTab == MainTab.MUSIC && persistentSelectedTab != settledTab) {
+            if (settledTab == MainTab.MUSIC && rememberedTab() != settledTab) {
               musicLibraryViewModel.setTab(localMusicTabs.firstOrNull() ?: MusicTab.SONGS)
             }
-            persistentSelectedTab = settledTab
+            if (duoHostActivity == null) localSelectedTab.value = settledTab
+            else duoHostActivity.duoBrowserTab = settledTab
             if (settledTab != MainTab.HOME) {
               NavigationBarState.isDualPaneFolderSelected = false
             }
@@ -525,7 +531,7 @@ object MainScreen : Screen, TvEdgeToEdgeScreen {
           it.clear()
         }
         duoFocus.clearFocus(force = true)
-        if (tab == MainTab.MUSIC && persistentSelectedTab != MainTab.MUSIC) {
+        if (tab == MainTab.MUSIC && rememberedTab() != MainTab.MUSIC) {
           musicLibraryViewModel.setTab(localMusicTabs.firstOrNull() ?: MusicTab.SONGS)
         }
         pendingTab = tab

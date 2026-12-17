@@ -14,12 +14,8 @@
 <p align="center">
   <a href="#english">English</a> · <a href="#简体中文">简体中文</a> ·
   <a href="#controls">Controls / 按键</a> ·
+  <a href="https://github.com/YuK1nooo/mpvDS/releases/tag/v0.2.17">Download / 下载</a> ·
   <a href="BUILDING.md">Build / 构建</a>
-</p>
-
-<p align="center">
-  <strong>Source only — no official APK yet.</strong><br>
-  当前仅公开源码，尚未提供正式 APK。
 </p>
 
 ## English

@@ -157,6 +157,8 @@ open class MainActivity : AppCompatActivity() {
   private val browserSpan = DuoBrowserSpan()
   internal val duoAudio = app.gyrolet.mpvrx.ui.player.DuoHeadlessAudio(this)
   private var duoActive by mutableStateOf(false)
+  // Keep navigation when Android dismisses and recreates the lower Presentation.
+  internal var duoBrowserTab by mutableStateOf<MainScreen.MainTab?>(null)
   private val duoPreferences by inject<app.gyrolet.mpvrx.preferences.PlayerPreferences>()
   private var duoHost: app.gyrolet.mpvrx.ui.player.DuoHost? = null
 
@@ -258,6 +260,8 @@ open class MainActivity : AppCompatActivity() {
       }
     }
     super.onCreate(savedInstanceState)
+    val savedDuoTab = savedInstanceState?.getString(DUO_BROWSER_TAB_STATE)
+    duoBrowserTab = MainScreen.MainTab.entries.firstOrNull { it.name == savedDuoTab }
     DuoUpperStageBridge.updateDisplayLanguages(resources.configuration.locales.toLanguageTags())
     openUpdateSheet = BuildConfig.ENABLE_UPDATE_FEATURE && intent.getBooleanExtra("open_update_sheet", false)
     intent.removeExtra("open_update_sheet")
@@ -491,6 +495,11 @@ open class MainActivity : AppCompatActivity() {
     PlayerSheetTransitions.releaseExpansionHold()
   }
 
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    duoBrowserTab?.let { outState.putString(DUO_BROWSER_TAB_STATE, it.name) }
+  }
+
   override fun onDestroy() {
     duoHost?.release()
     duoHost = null
@@ -545,6 +554,7 @@ open class MainActivity : AppCompatActivity() {
   }
 
   private companion object {
+    const val DUO_BROWSER_TAB_STATE = "mpvds.duoBrowserTab"
     const val SYSTEM_BAR_THEME_SWITCH_PROGRESS = 0.55f
     const val TV_EXIT_BACK_WINDOW_MS = 2_000L
 
