@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="404dp" android:height="96dp" android:viewportWidth="1211" android:viewportHeight="288">
+
+    <group android:name="logo_main" android:pivotX="144" android:pivotY="144">
+    <path android:fillColor="#B990FF" android:pathData="M0 134V60C0 26.863 26.863 0 60 0H228C261.137 0 288 26.863 288 60V134H208L200 128L117 76C104 68 90 76 90 91V134Z"/>
+    </group>
+    <group android:name="logo_tip" android:pivotX="144" android:pivotY="144">
+    <group android:translateY="288" android:scaleY="-1">
+      <path android:fillColor="#8245F5" android:pathData="M0 134V60C0 26.863 26.863 0 60 0H228C261.137 0 288 26.863 288 60V134H208L200 128L117 76C104 68 90 76 90 91V134Z"/>
+    </group>
+  </group>
+  <group android:translateX="328" android:translateY="18">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M0 76Q0 54 23 54Q39 54 44 69C63 47 101 43 121 69C155 36 230 48 230 112V183Q230 204 208 204T186 183V121C186 86 137 86 137 121V183Q137 204 115 204T93 183V121C93 86 44 86 44 121V183Q44 204 22 204T0 183Z"/>
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M243 77Q243 54 266 54Q282 54 287 68C330 29 405 61 405 129C405 198 332 226 287 191V229Q287 251 265 251T243 229ZM287 129A36 36 0 1 0 359 129A36 36 0 1 0 287 129Z"/>
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M411 80C399 52 443 42 453 66L488 148L522 66C532 42 576 52 564 80L515 189C506 210 470 210 461 189Z"/>
+    <path android:fillColor="#B990FF" android:fillType="evenOdd" android:pathData="M578 40Q578 20 598 20H641C768 20 768 204 641 204H598Q578 204 578 184ZM625 64V160H642C706 160 706 64 642 64Z"/>
+    <path android:fillColor="#B990FF" android:fillType="evenOdd" android:pathData="M874 43C890 61 865 89 846 76C820 56 793 57 793 73C793 95 883 84 883 149C883 212 798 226 751 185C731 168 758 136 777 150C805 171 836 170 836 153C836 131 747 141 747 76C747 17 827 -2 874 43Z"/>
+</group>
+</vector>

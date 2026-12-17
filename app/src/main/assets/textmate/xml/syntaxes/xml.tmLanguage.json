@@ -1,0 +1,89 @@
+{
+  "name": "mpvDS XML",
+  "scopeName": "text.xml",
+  "fileTypes": ["xml", "svg", "xhtml"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#cdata" },
+    { "include": "#processing" },
+    { "include": "#doctype" },
+    { "include": "#tag" },
+    { "include": "#entities" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.xml",
+          "begin": "<!--",
+          "end": "-->"
+        }
+      ]
+    },
+    "cdata": {
+      "patterns": [
+        {
+          "name": "string.unquoted.cdata.xml",
+          "begin": "<!\\[CDATA\\[",
+          "end": "\\]\\]>"
+        }
+      ]
+    },
+    "processing": {
+      "patterns": [
+        {
+          "name": "meta.tag.preprocessor.xml",
+          "begin": "<\\?",
+          "end": "\\?>"
+        }
+      ]
+    },
+    "doctype": {
+      "patterns": [
+        {
+          "name": "meta.tag.doctype.xml",
+          "begin": "<!DOCTYPE\\b",
+          "end": ">"
+        }
+      ]
+    },
+    "tag": {
+      "patterns": [
+        {
+          "name": "meta.tag.xml",
+          "begin": "</?[A-Za-z_][A-Za-z0-9_.:-]*",
+          "end": "/?>",
+          "patterns": [
+            { "include": "#attributes" }
+          ]
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.xml",
+          "match": "[A-Za-z_][A-Za-z0-9_.:-]*(?=\\s*=)"
+        },
+        {
+          "name": "string.quoted.double.xml",
+          "begin": "\"",
+          "end": "\""
+        },
+        {
+          "name": "string.quoted.single.xml",
+          "begin": "'",
+          "end": "'"
+        }
+      ]
+    },
+    "entities": {
+      "patterns": [
+        {
+          "name": "constant.character.entity.xml",
+          "match": "&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);"
+        }
+      ]
+    }
+  }
+}

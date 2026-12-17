@@ -1,0 +1,72 @@
+{
+  "name": "mpvDS mpv configuration",
+  "scopeName": "source.mpv.conf",
+  "fileTypes": ["conf", "mpv"],
+  "patterns": [
+    { "include": "#section" },
+    { "include": "#option" },
+    { "include": "#strings" },
+    { "include": "#comments" },
+    { "include": "#literals" },
+    { "include": "#numbers" }
+  ],
+  "repository": {
+    "section": {
+      "patterns": [
+        {
+          "name": "entity.name.section.mpv",
+          "match": "^\\s*\\[[^\\]\\r\\n]*\\]"
+        }
+      ]
+    },
+    "option": {
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.mpv",
+          "match": "^\\s*[A-Za-z0-9_.-]+(?=\\s*=)"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.mpv",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.mpv", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.mpv",
+          "begin": "'",
+          "end": "'"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.mpv",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "constant.language.mpv",
+          "match": "\\b(?:yes|no|true|false|auto|none|default|always|never|once)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.mpv",
+          "match": "\\b-?\\d+(?:\\.\\d+)?\\b"
+        }
+      ]
+    }
+  }
+}

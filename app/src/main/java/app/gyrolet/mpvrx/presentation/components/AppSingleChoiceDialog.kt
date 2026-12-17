@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package app.gyrolet.mpvrx.presentation.components
+
+import android.view.KeyEvent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import app.gyrolet.mpvrx.R
+import app.gyrolet.mpvrx.ui.player.controls.components.rememberTvInitialFocusRequester
+import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
+import app.gyrolet.mpvrx.ui.player.controls.components.tvInitialFocus
+import app.gyrolet.mpvrx.ui.player.DuoFocusColor
+import app.gyrolet.mpvrx.ui.player.DuoKey
+import app.gyrolet.mpvrx.ui.player.LocalDuoInput
+import app.gyrolet.mpvrx.ui.theme.AppConnectedShapeTokens
+import app.gyrolet.mpvrx.ui.theme.ConnectedLayout
+import app.gyrolet.mpvrx.ui.theme.animatedConnectedContainerColor
+import app.gyrolet.mpvrx.ui.theme.appPressFeedback
+import app.gyrolet.mpvrx.ui.theme.rememberConnectedShape
+import app.gyrolet.mpvrx.ui.tv.tryRequestFocus
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** The app-wide immediate-selection picker, including preference-backed settings. */
+@Composable
+fun <T> AppSingleChoiceDialog(
+  value: T,
+  values: List<T>,
+  onValueChange: (T) -> Unit,
+  onDismissRequest: () -> Unit,
+  title: @Composable () -> Unit,
+  valueToText: @Composable (T) -> AnnotatedString = { AnnotatedString(it.toString()) },
+) {
+  val selectedIndex = values.indexOf(value).coerceAtLeast(0)
+  val duoModal = LocalDuoInput.current != null
+  val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
+  val initialFocus = rememberTvInitialFocusRequester(enabled = !duoModal, requestKey = selectedIndex)
+  val rowFocusRequesters = remember(values.size) { List(values.size) { FocusRequester() } }
+  var focusedIndex by remember { mutableIntStateOf(selectedIndex) }
+  val scope = rememberCoroutineScope()
+  val focusRow: (Int) -> Unit = { requested ->
+    if (values.isNotEmpty()) {
+      val target = requested.coerceIn(0, values.lastIndex)
+      focusedIndex = target
+      val requester = rowFocusRequesters.getOrNull(target)
+      if (requester != null && !requester.tryRequestFocus()) {
+        scope.launch {
+          listState.scrollToItem(target)
+          withFrameNanos { }
+          requester.tryRequestFocus()
+        }
+      }
+    }
+  }
+  val confirm: (Int) -> Unit = { index ->
+    values.getOrNull(index)?.let { item ->
+      onDismissRequest()
+      onValueChange(item)
+    }
+  }
+  val handleDuoKey: (DuoKey, Boolean, Boolean) -> Boolean = { key, down, repeat ->
+    when (key) {
+      DuoKey.UP -> {
+        if (down && !repeat) focusRow(focusedIndex - 1)
+        true
+      }
+      DuoKey.DOWN -> {
+        if (down && !repeat) focusRow(focusedIndex + 1)
+        true
+      }
+      DuoKey.OK -> {
+        if (down && !repeat) confirm(focusedIndex)
+        true
+      }
+      DuoKey.BACK -> false
+      else -> true
+    }
+  }
+  val modalKeyModifier =
+    if (duoModal) {
+      Modifier.onPreviewKeyEvent { event ->
+        val native = event.nativeKeyEvent
+        val key =
+          when (native.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> DuoKey.UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> DuoKey.DOWN
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A -> DuoKey.OK
+            KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> DuoKey.BACK
+            else -> null
+          }
+        if (key == null) {
+          false
+        } else {
+          handleDuoKey(
+            key,
+            native.action == KeyEvent.ACTION_DOWN && !native.isCanceled,
+            native.repeatCount > 0,
+          )
+        }
+      }
+    } else {
+      Modifier
+    }
+  LaunchedEffect(duoModal, selectedIndex) {
+    if (!duoModal || values.isEmpty()) return@LaunchedEffect
+    withFrameNanos { }
+    repeat(15) {
+      if (rowFocusRequesters.getOrNull(selectedIndex)?.tryRequestFocus() == true) return@LaunchedEffect
+      delay(100)
+    }
+  }
+  AppAlertDialog(
+    onDismissRequest = onDismissRequest,
+    modifier = modalKeyModifier,
+    title = title,
+    confirmButton = {
+      AppDialogTextButton(onClick = onDismissRequest) {
+        Text(stringResource(R.string.generic_cancel))
+      }
+    },
+    text = {
+      LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(AppConnectedShapeTokens.spacing),
+      ) {
+        itemsIndexed(values) { index, itemValue ->
+          val selected = itemValue == value
+          val interactionSource = remember { MutableInteractionSource() }
+          val pressed by interactionSource.collectIsPressedAsState()
+          val shape =
+            rememberConnectedShape(
+              index,
+              values.size,
+              ConnectedLayout.Vertical,
+              pressed = pressed,
+              selected = selected,
+            )
+          Surface(
+            modifier = Modifier.appPressFeedback(interactionSource, pressedScale = 0.985f),
+            shape = shape,
+            color =
+              animatedConnectedContainerColor(
+                selected = selected,
+                pressed = pressed,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+              ),
+            contentColor =
+              if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+              } else {
+                MaterialTheme.colorScheme.onSurface
+              },
+          ) {
+            Row(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .heightIn(min = 56.dp)
+                  .then(
+                    when {
+                      duoModal -> Modifier.focusRequester(rowFocusRequesters[index])
+                      index == selectedIndex -> Modifier.tvInitialFocus(initialFocus)
+                      else -> Modifier
+                    },
+                  ).onFocusChanged { if (it.isFocused) focusedIndex = index }
+                  .tvFocusHighlight(shape, enabled = !duoModal, clipToShape = false)
+                  .then(
+                    if (duoModal && index == focusedIndex) {
+                      Modifier.border(3.dp, DuoFocusColor, shape)
+                    } else {
+                      Modifier
+                    },
+                  )
+                  .selectable(
+                    selected = selected,
+                    role = Role.RadioButton,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = {
+                      onDismissRequest()
+                      onValueChange(itemValue)
+                    },
+                  ).padding(horizontal = 16.dp, vertical = 12.dp),
+              horizontalArrangement = Arrangement.spacedBy(16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              RadioButton(selected = selected, onClick = null)
+              Text(text = valueToText(itemValue), modifier = Modifier.weight(1f))
+            }
+          }
+        }
+      }
+    },
+  )
+  if (duoModal) {
+    DuoModalKeyEffect(onDismissRequest = onDismissRequest, onKey = handleDuoKey)
+  }
+}

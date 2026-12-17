@@ -1,0 +1,71 @@
+{
+  "name": "mpvDS mpv input configuration",
+  "scopeName": "source.mpv.input",
+  "fileTypes": ["conf"],
+  "patterns": [
+    { "include": "#section" },
+    { "include": "#binding" },
+    { "include": "#strings" },
+    { "include": "#commands" },
+    { "include": "#comments" }
+  ],
+  "repository": {
+    "section": {
+      "patterns": [
+        {
+          "name": "entity.name.section.mpv.input",
+          "match": "^\\s*\\[[^\\]\\r\\n]*\\]"
+        }
+      ]
+    },
+    "binding": {
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.mpv.input",
+          "match": "^\\s*(?:[A-Za-z0-9_.-]+|[A-Z0-9+*-]+(?:\\s+[A-Z0-9+*-]+)*)\\s*(?=command|script-message|no-osd|ignore|seek|cycle|set|add|multiply|print-text|show-text|[A-Za-z0-9_.-]+\\s)"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.mpv.input",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.mpv.input", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.mpv.input",
+          "begin": "'",
+          "end": "'"
+        }
+      ]
+    },
+    "commands": {
+      "patterns": [
+        {
+          "name": "support.function.mpv.input",
+          "match": "\\b(?:command|script-message|script-message-to|no-osd|osd-msg|osd-msg-bar|ignore|seek|cycle|cycle-values|set|add|multiply|print-text|show-text|show-progress|loadfile|playlist-next|playlist-prev|quit|sub-add|audio-add|video-add|ab-loop|frame-step|frame-back-step|screenshot)\\b"
+        },
+        {
+          "name": "constant.language.mpv.input",
+          "match": "\\b(?:yes|no|true|false|up|down|left|right|absolute|relative|exact|force|slightly|panscan)\\b"
+        },
+        {
+          "name": "constant.numeric.mpv.input",
+          "match": "\\b-?\\d+(?:\\.\\d+)?\\b"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.mpv.input",
+          "match": "#.*$"
+        }
+      ]
+    }
+  }
+}
