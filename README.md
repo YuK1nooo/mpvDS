@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Media on top. Controls below.</strong><br>
-  上屏看内容，下屏管播放。
+  上屏享受内容，下屏随心操控。
 </p>
 
 <p align="center">
