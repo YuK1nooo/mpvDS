@@ -1,5 +1,12 @@
 package app.gyrolet.mpvrx.ui.player
 
+import app.gyrolet.mpvrx.ui.browser.filesystem.DirectoryLoadSequence
+import app.gyrolet.mpvrx.ui.browser.filesystem.collectDirectoryChanges
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import app.gyrolet.mpvrx.ui.player.DuoKey.*
 import app.gyrolet.mpvrx.ui.player.DuoPolicy.Screen
 
@@ -413,7 +420,53 @@ private fun checkModalKeyRouting() {
   println("PASS: top modal key routing, repeats, B fallthrough and out-of-order disposal")
 }
 
+private fun checkDirectoryLoading() = runBlocking {
+  val sequence = DirectoryLoadSequence()
+  val old = sequence.begin()
+  val current = sequence.begin()
+  check(current > old && sequence.get() == current)
+  check(!sequence.shouldShowLoading("/music", "/music"))
+  check(sequence.shouldShowLoading("/music", null))
+  var loading = true
+  val ready = CompletableDeferred<Unit>()
+  sequence.finish(old) { error("stale load closed the current spinner") }
+  var refreshes = 0
+  val waiting = CompletableDeferred<Unit>()
+  val started = System.nanoTime()
+  val job = launch {
+    flow { repeat(100) { emit(it) } }.collectDirectoryChanges {
+      waiting.complete(Unit)
+      ready.await()
+      check(!loading)
+      refreshes++
+    }
+  }
+  withTimeout(5000L) {
+    waiting.await()
+    check(System.nanoTime() - started >= 700_000_000L && refreshes == 0)
+    check(loading)
+    val failed = runCatching {
+      try {
+        throw IllegalStateException("simulated scan failure")
+      } finally {
+        sequence.finish(current) {
+          loading = false
+          ready.complete(Unit)
+        }
+      }
+    }
+    check(failed.isFailure)
+    job.join()
+  }
+  check(!loading && refreshes in 1..2)
+  check(shouldRequestDuoUpperVisualizer(true, true, true, false))
+  check(!shouldRequestDuoUpperVisualizer(true, true, true, false, artworkPending = true))
+  check(!shouldRequestDuoUpperVisualizer(true, false, true, false, artworkPending = false))
+  println("PASS v0.2.18 listing ownership, conflation, readiness and artwork grace")
+}
+
 fun main() {
+  checkDirectoryLoading()
   checkLidAudioPowerPolicy()
   checkDuoPreviewPolicy()
   checkDuoStageScopePolicy()

@@ -433,7 +433,8 @@ internal fun shouldRequestDuoUpperVisualizer(
   renderVisible: Boolean,
   showVisualizer: Boolean,
   hasArtwork: Boolean,
-): Boolean = active && renderVisible && showVisualizer && !hasArtwork
+  artworkPending: Boolean = false,
+): Boolean = active && renderVisible && showVisualizer && !hasArtwork && !artworkPending
 
 internal enum class LidAudioWindowKind { LOWER, UPPER }
 

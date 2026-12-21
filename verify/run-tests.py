@@ -7,7 +7,7 @@ ships inside the Gradle distribution, then runs the static checks.
 Requirements:
   * JDK 17+ (JAVA_HOME/bin/java, or java on PATH)
   * A Gradle distribution with lib/kotlin-compiler-embeddable*.jar and
-    lib/kotlin-stdlib-*.jar. Locate order:
+    lib/kotlin-stdlib-*.jar plus lib/kotlinx-coroutines-core-jvm-*.jar. Locate order:
       - --gradle-home <dir> or GRADLE_HOME (contains lib/)
       - GRADLE_USER_HOME/wrapper/dists/gradle-*/**/gradle-*/lib
       - GRADLE_HOME env var
@@ -33,6 +33,7 @@ SOURCES = [
     ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/player/DuoPolicy.kt",
     ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/player/DuoInput.kt",
     ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/player/DuoViewport.kt",
+    ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/browser/filesystem/DirectoryLoadSequence.kt",
     ROOT / "verify/DuoPolicyTest.kt",
 ]
 MAIN_CLASS = "app.gyrolet.mpvrx.ui.player.DuoPolicyTestKt"
@@ -86,6 +87,10 @@ def main() -> int:
     stdlib = sorted(lib.glob("kotlin-stdlib-*.jar"))
     if not stdlib:
         sys.exit(f"kotlin-stdlib jar not found in {lib}")
+    coroutines = sorted(lib.glob("kotlinx-coroutines-core-jvm-*.jar"))
+    if not coroutines:
+        sys.exit(f"kotlinx-coroutines-core-jvm jar not found in {lib}")
+    classpath = os.pathsep.join(map(str, (stdlib[0], coroutines[0])))
     missing = [str(s) for s in SOURCES if not s.exists()]
     if missing:
         sys.exit("missing test sources:\n  " + "\n  ".join(missing))
@@ -96,7 +101,7 @@ def main() -> int:
         java, "-cp", str(lib / "*"),
         "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
         "-no-stdlib", "-no-reflect",
-        "-classpath", str(stdlib[0]),
+        "-classpath", classpath,
         *[str(s) for s in SOURCES],
         "-d", str(jar),
     ]
@@ -104,7 +109,7 @@ def main() -> int:
     result = subprocess.run(compile_cmd)
     if result.returncode != 0:
         return result.returncode
-    run_result = subprocess.run([java, "-cp", f"{jar}{os.pathsep}{stdlib[0]}", MAIN_CLASS])
+    run_result = subprocess.run([java, "-cp", f"{jar}{os.pathsep}{classpath}", MAIN_CLASS])
     if run_result.returncode != 0:
         return run_result.returncode
 

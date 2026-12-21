@@ -33,6 +33,8 @@ import app.gyrolet.mpvrx.utils.media.VisibleDirectoryWatcher
 import app.gyrolet.mpvrx.utils.storage.FolderViewScanner
 import app.gyrolet.mpvrx.utils.storage.MediaIndexing
 import app.gyrolet.mpvrx.utils.storage.VideoScanUtils
+import app.gyrolet.mpvrx.ui.browser.filesystem.collectDirectoryChanges
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -194,21 +196,24 @@ class VideoListViewModel(
 
   init {
     // Show the last known contents instantly; loadVideos() revalidates in the background.
-    viewModelScope.launch(Dispatchers.IO) {
-      val cached = VideoListCache.load(getApplication(), cacheKey)
+    val initialLoad = viewModelScope.launch {
+      val cached = withContext(Dispatchers.IO) { VideoListCache.load(getApplication(), cacheKey) }
+      if (loadVideosJob != null) return@launch
       if (!cached.isNullOrEmpty() && _videos.value.isEmpty()) {
         previousVideoCount = cached.size
         _videos.value = cached
-        loadPlaybackInfo(cached)
+        withContext(Dispatchers.IO) { loadPlaybackInfo(cached) }
         _isLoading.value = false
       }
-      loadVideos()
+      if (loadVideosJob == null) loadVideos()
     }
 
     // Listen for global media library changes and refresh this list when they occur
-    viewModelScope.launch(Dispatchers.IO) {
-      MediaLibraryEvents.changes.collectLatest {
-        // A newly copied file may not be indexed in MediaStore yet.
+    viewModelScope.launch {
+      MediaLibraryEvents.changes.collectDirectoryChanges {
+        initialLoad.join()
+        while (loadVideosJob?.isCompleted == false) loadVideosJob?.join()
+        // Check this folder for newly copied files that MediaStore has not indexed yet.
         loadVideos(forceFileSystemCheck = true)
       }
     }
@@ -249,7 +254,7 @@ class VideoListViewModel(
           val paths = MediaIndexing.playableFilesIn(bucketId)
           if (paths.isEmpty()) return@launch
           MediaIndexing.scan(getApplication(), paths)
-          loadVideos(forceFileSystemCheck = true)
+          withContext(Dispatchers.Main.immediate) { loadVideos(forceFileSystemCheck = true) }
         }
     }
   }
@@ -300,6 +305,7 @@ class VideoListViewModel(
             Log.d(tag, "Metadata extraction not required")
           }
 
+          ensureActive()
           // Check if folder became empty after having videos
           if (previousVideoCount > 0 && videoList.isEmpty()) {
             _videosWereDeletedOrMoved.value = true
@@ -331,6 +337,7 @@ class VideoListViewModel(
               MetadataRetrieval.restoreKnownMetadata(retryVideoList, metadataCache, shown = _videos.value)
             retryVideoList = withinDurationThresholds(retryKnown.videos)
 
+            ensureActive()
             // Update count after retry
             if (previousVideoCount > 0 && retryVideoList.isEmpty()) {
               _videosWereDeletedOrMoved.value = true

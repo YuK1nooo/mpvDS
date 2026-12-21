@@ -1,5 +1,9 @@
 package app.gyrolet.mpvrx.ui.preferences
 
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import app.gyrolet.mpvrx.ui.player.controls.components.tvFocusHighlight
+import app.gyrolet.mpvrx.ui.player.duoScroll
 import app.gyrolet.mpvrx.ui.player.duoTouchOnly
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -98,7 +102,7 @@ object HallOfFameScreen : ScrollableSettingsScreen {
   override fun Content() {
     val repository = koinInject<GitHubContributorsRepository>()
     val backstack = LocalBackStack.current
-    val uriHandler = LocalUriHandler.current
+    val openLink = hallLinkOpener()
     val githubRepoUrl = stringResource(R.string.github_repo_url).trimEnd('/')
     var refreshRequest by remember { mutableIntStateOf(0) }
     var contributors by remember { mutableStateOf(CreditsState<GitHubContributor>()) }
@@ -178,7 +182,7 @@ object HallOfFameScreen : ScrollableSettingsScreen {
           LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(148.dp),
-            modifier = Modifier.widthIn(max = 960.dp).fillMaxSize(),
+            modifier = Modifier.widthIn(max = 960.dp).fillMaxSize().duoScroll(gridState),
             contentPadding =
               settingsContentPadding(
                 PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
@@ -355,8 +359,8 @@ object HallOfFameScreen : ScrollableSettingsScreen {
 
             item(key = "github", span = { GridItemSpan(maxLineSpan) }) {
               TextButton(
-                onClick = { val _ = runCatching { uriHandler.openUri("$githubRepoUrl/graphs/contributors") } },
-                modifier = Modifier.fillMaxWidth(),
+                onClick = { openLink("$githubRepoUrl/graphs/contributors") },
+                modifier = Modifier.fillMaxWidth().tvFocusHighlight(CircleShape),
               ) {
                 Text(stringResource(R.string.hall_of_fame_view_github))
                 Icon(Icons.RoundedFilled.ChevronRight, null, modifier = Modifier.size(18.dp))
@@ -439,7 +443,7 @@ private fun <T> LazyGridScope.creditsSection(
   }
   if (expanded && (state.loading || state.failed || state.entries.isEmpty())) {
     item(key = "$sectionKey:status", span = { GridItemSpan(maxLineSpan) }) {
-      val uriHandler = LocalUriHandler.current
+      val openLink = hallLinkOpener()
       Column(
         modifier =
           Modifier
@@ -468,8 +472,10 @@ private fun <T> LazyGridScope.creditsSection(
         }
         if (state.failed) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.contributors_retry)) }
-            TextButton(onClick = { val _ = runCatching { uriHandler.openUri(activityUrl) } }) {
+            TextButton(onClick = onRetry, modifier = Modifier.tvFocusHighlight(CircleShape)) {
+              Text(stringResource(R.string.contributors_retry))
+            }
+            TextButton(onClick = { openLink(activityUrl) }, modifier = Modifier.tvFocusHighlight(CircleShape)) {
               Text(stringResource(R.string.hall_of_fame_view_github))
             }
           }
@@ -629,6 +635,7 @@ private fun HallOfFameExpressiveReporters(entries: List<GitHubCommunityMember>) 
       modifier =
         Modifier
           .fillMaxWidth()
+          .tvFocusHighlight(heroShape)
           .clip(heroShape)
           .background(colors.tertiaryContainer)
           .profileClickable(lead.login, lead.profileUrl)
@@ -776,6 +783,7 @@ private fun HallOfFameHeader(
           icon = Icons.RoundedFilled.Refresh,
           contentDescription = stringResource(R.string.ui_refresh),
           onClick = onRefresh,
+          modifier = Modifier.tvFocusHighlight(CircleShape),
           enabled = !loading,
           loading = loading,
         )
@@ -853,6 +861,7 @@ private fun SectionHeader(
       modifier
         .fillMaxWidth()
         .padding(top = 16.dp, bottom = 2.dp)
+        .then(if (onClick != null) Modifier.tvFocusHighlight(shape) else Modifier)
         .clip(shape)
         .background(if (expressive) colors.secondaryContainer else colors.surfaceContainerLow)
         .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.28f)), shape)
@@ -888,6 +897,7 @@ private fun ViewAllPill(onClick: () -> Unit) {
   Row(
     modifier =
       Modifier
+        .tvFocusHighlight(CircleShape)
         .clip(CircleShape)
         .background(colors.primaryContainer.copy(alpha = 0.8f))
         .clickable(role = Role.Button, onClick = onClick)
@@ -947,14 +957,27 @@ private fun CountPill(
 // ── Cards ────────────────────────────────────────────────────────────────────────────────────
 
 @Composable
+private fun hallLinkOpener(): (String) -> Unit {
+  val handler = LocalUriHandler.current
+  val context = LocalContext.current
+  return { url ->
+    try {
+      handler.openUri(url)
+    } catch (_: RuntimeException) {
+      Toast.makeText(context, R.string.no_app_for_action, Toast.LENGTH_SHORT).show()
+    }
+  }
+}
+
+@Composable
 private fun Modifier.profileClickable(
   name: String,
   profileUrl: String?,
 ): Modifier {
-  val uriHandler = LocalUriHandler.current
+  val openLink = hallLinkOpener()
   val label = stringResource(R.string.hall_of_fame_view_profile, name)
   return clickable(enabled = profileUrl != null, role = Role.Button, onClickLabel = label) {
-    profileUrl?.let { val _ = runCatching { uriHandler.openUri(it) } }
+    profileUrl?.let(openLink)
   }
 }
 
@@ -974,6 +997,7 @@ private fun HallOfFameLeadCard(
     modifier =
       modifier
         .fillMaxWidth()
+        .tvFocusHighlight(shape)
         .clip(shape)
         .background(brush)
         .border(BorderStroke(1.dp, contentColor.copy(alpha = 0.14f)), shape)
@@ -1055,6 +1079,7 @@ private fun HallOfFameSpotlightCard(
   Box(
     modifier =
       modifier
+        .tvFocusHighlight(shape)
         .clip(shape)
         .background(colors.secondaryContainer.copy(alpha = 0.65f))
         .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)), shape)
@@ -1136,6 +1161,7 @@ private fun HallOfFamePersonCard(
       modifier
         .fillMaxWidth()
         .heightIn(min = 72.dp)
+        .tvFocusHighlight(shape)
         .clip(shape)
         .background(if (prominent) colors.secondaryContainer else colors.surfaceContainerLow)
         .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.35f)), shape)

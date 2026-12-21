@@ -277,3 +277,33 @@ for key, node in english.items():
 assert 'PrimaryTabRow(' in music and 'PrimaryScrollableTabRow(' in music and 'maxWidth >= needed' in music
 print('PASS centered music tabs, locale fallback coverage and Duo format arguments')
 
+
+# v0.2.18 – real event collectors, display-only cover fallback and lower-screen links.
+def source218(rel):
+    return (sources.parent / rel).read_text(encoding='utf8')
+
+fs = source218('browser/filesystem/FileSystemBrowserViewModel.kt')
+screen = source218('browser/filesystem/FileSystemBrowserScreen.kt')
+seq = source218('browser/filesystem/DirectoryLoadSequence.kt')
+video = source218('browser/videolist/VideoListViewModel.kt')
+assert 'conflate().collect' in seq and 'delay(750L)' in seq
+assert 'MediaLibraryEvents.changes.collectDirectoryChanges' in fs and 'currentListingReady?.await()' in fs
+assert 'collectDirectoryChanges' in video and 'loadVideosJob?.join()' in video
+assert fs.index('loadSeq.begin()') < fs.index('directoryLoadJob?.cancel()')
+assert 'loadSeq.finish(seq)' in fs and 'ready.complete(Unit)' in fs.split('loadSeq.finish(seq)')[1]
+assert fs.count('getStorageRoots(') == 1 and fs.count('loadCurrentDirectory(forceFileSystemCheck = true)') == 2
+assert 'isActiveBrowserPage && !isLoading && currentPath != viewModel.storageRootsMarker' in screen
+mb = source218('player/DuoMusicBridge.kt')
+switch = mb.split('fun nextSequence(')[1].split('return next')[0]
+assert 'bgPrimary = null' not in switch and 'bgSecondary = null' not in switch
+assert 'transitionArtwork = if (active)' in switch and 'artwork = null' in switch and 'artworkTrackId = null' in switch
+assert 'artworkPending = artworkTransitionPending' in mb and 'LruCache<String, Pair<Color, Color>>(32)' in mb
+audio218 = source218('player/controls/AudioPlayerControls.kt')
+assert all(token in audio218 for token in ('remaining(220L)', 'remaining(350L)', 'bridge.finishArtworkTransition(', 'bridge.backgroundCache.get('))
+upper218 = source218('player/controls/DuoMusicUpperScreen.kt')
+assert upper218.count('by animateColorAsState(') >= 2 and '?: DuoMusicBridge.transitionArtwork' in upper218
+assert 'LocalUriHandler provides hostUriHandler' in source218('player/DuoPresentation.kt')
+hall = source218('preferences/HallOfFameScreen.kt')
+assert '.duoScroll(gridState)' in hall and hall.count('.tvFocusHighlight(') >= 9
+assert '.duoTouchOnly()' in hall and 'R.string.no_app_for_action' in hall
+print('PASS v0.2.18 directory events, music transitions and Hall of Fame wiring')

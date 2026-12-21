@@ -53,7 +53,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
@@ -78,7 +78,7 @@ class FileSystemBrowserViewModel(
 
   // Special marker for "show storage volumes" mode
   // Similar to Fossify's root/home folder detection
-  private val storageRootsMarker = "__STORAGE_ROOTS__"
+  internal val storageRootsMarker = "__STORAGE_ROOTS__"
 
   // Home directory - the top-most directory we can navigate to (set once on init)
   // This prevents navigation errors when the app opens to a specific storage volume
@@ -156,16 +156,18 @@ class FileSystemBrowserViewModel(
   // Track previous item count per path to detect if folder became empty
   private val itemCountByPath = mutableMapOf<String, Int>()
   private var directoryLoadJob: Job? = null
-  private var watchActive = false
+  private val loadSeq = DirectoryLoadSequence()
+  private var currentListingReady: CompletableDeferred<Unit>? = null
   private val liveDirectoryWatcher = VisibleDirectoryWatcher { MediaLibraryEvents.notifyChanged() }
 
   fun startWatching() {
-    watchActive = true
+    if (_isLoading.value || _currentPath.value == storageRootsMarker ||
+      ZipArchiveMedia.isBrowserPath(_currentPath.value)
+    ) return
     liveDirectoryWatcher.watch(_currentPath.value)
   }
 
   fun stopWatching() {
-    watchActive = false
     liveDirectoryWatcher.stop()
   }
 
@@ -188,46 +190,20 @@ class FileSystemBrowserViewModel(
   }
 
   init {
-    // If no initial path was specified, check storage volumes and navigate accordingly
-    if (initialPath == null) {
-      viewModelScope.launch(Dispatchers.IO) {
-        val roots = MediaFileRepository.getStorageRoots(getApplication())
-        if (roots.size == 1) {
-          // Only one storage volume, navigate directly to it and set as home
-          val singleRoot = roots.first()
-          homeDirectory = singleRoot.path
-          Log.d(TAG, "Single storage volume found, setting as home: ${singleRoot.path}")
-          _currentPath.value = singleRoot.path
-        } else {
-          // Multiple roots - home is the storage roots view
-          homeDirectory = null
-        }
-        // If multiple roots or none, stay at storageRootsMarker
-        loadCurrentDirectory()
-      }
-    } else {
-      // Specific path provided - set it as home directory
-      homeDirectory = initialPath
-      Log.d(TAG, "Initial path provided, setting as home: $initialPath")
-      // Load initial directory - similar to Fossify's openPath() in onCreate
-      loadCurrentDirectory()
-    }
+    homeDirectory = initialPath
+    loadCurrentDirectory()
 
     viewModelScope.launch {
-      _currentPath.collect { path ->
-        if (watchActive) liveDirectoryWatcher.watch(path)
-      }
-    }
-
-    // Refresh on global media library changes
-    // Similar to Fossify's media scan completion listener
-    viewModelScope.launch(Dispatchers.IO) {
-      MediaLibraryEvents.changes.collectLatest {
-        MediaFileRepository.invalidateTreeCache()
-        // Drops the persisted tree snapshot too, so a mutation that did not move MediaStore's
-        // generation (an in-app rename, a move, a new .nomedia folder) cannot be served from it.
-        MediaStoreGenerationGuard.invalidate(getApplication())
-        loadCurrentDirectory(forceFileSystemCheck = true)
+      MediaLibraryEvents.changes.collectDirectoryChanges {
+        // A manual refresh may supersede the job while we are suspended.
+        while (currentListingReady?.isCompleted == false) currentListingReady?.await()
+        val observed = loadSeq.get()
+        withContext(Dispatchers.IO) {
+          MediaFileRepository.invalidateTreeCache()
+          MediaStoreGenerationGuard.invalidate(getApplication())
+        }
+        // Don't cancel a newer manual refresh that began during cache invalidation.
+        if (observed == loadSeq.get()) loadCurrentDirectory()
       }
     }
 
@@ -765,23 +741,38 @@ class FileSystemBrowserViewModel(
    * Main loading logic based on Fossify's getItems() and getRegularItemsOf()
    */
   private fun loadCurrentDirectory(forceFileSystemCheck: Boolean = false) {
+    viewModelScope.launch(Dispatchers.Main.immediate) { startDirectoryLoad(forceFileSystemCheck) }
+  }
+
+  private fun startDirectoryLoad(forceFileSystemCheck: Boolean) {
+    val seq = loadSeq.begin()
+    val previous = currentListingReady
+    val ready = CompletableDeferred<Unit>()
+    currentListingReady = ready
     directoryLoadJob?.cancel()
-    val path = _currentPath.value
+    previous?.complete(Unit)
+    var path = _currentPath.value
     directoryLoadJob =
       viewModelScope.launch {
         val scanRevision = changeRevision.get()
-        _isLoading.value = loadedDirectoryPath != path
+        _isLoading.value = loadSeq.shouldShowLoading(path, loadedDirectoryPath)
         _error.value = null
         // Don't reset the flag here - let navigation handle it
 
         try {
-          // Special case: Show storage roots at the special marker
-          // Similar to Fossify's StoragePickerDialog logic
-          if (path == storageRootsMarker) {
-            Log.d(TAG, "Loading storage roots")
+          val volumes = if (path == storageRootsMarker) {
             _breadcrumbs.value = emptyList()
-            val roots = MediaFileRepository.getStorageRoots(getApplication(), forceFileSystemCheck)
-            ensureActive()
+            MediaFileRepository.getStorageRoots(getApplication(), forceFileSystemCheck)
+          } else null
+          ensureActive()
+          val singleRoot = volumes?.singleOrNull()
+          if (singleRoot != null) {
+            homeDirectory = singleRoot.path
+            path = singleRoot.path
+            _currentPath.value = path
+          }
+          if (volumes != null && singleRoot == null) {
+            val roots = volumes
             unsortedItemsState.value = roots
             loadedDirectoryPath = path
             reconcileItemChanges(path, roots, scanRevision)
@@ -854,6 +845,7 @@ class FileSystemBrowserViewModel(
                 unsortedItemsState.value = items
                 _isLoading.value = false
                 loadedDirectoryPath = path
+                ready.complete(Unit)
                 reconcileItemChanges(path, items, scanRevision)
                 applyPlaybackState(items)
 
@@ -893,7 +885,10 @@ class FileSystemBrowserViewModel(
           showDirectoryLoadError(path, e)
           Log.e(TAG, "Exception loading directory", e)
         } finally {
-          if (isActive) _isLoading.value = false
+          loadSeq.finish(seq) {
+            _isLoading.value = false
+            ready.complete(Unit)
+          }
         }
       }
   }

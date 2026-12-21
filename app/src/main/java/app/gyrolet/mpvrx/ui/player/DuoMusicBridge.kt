@@ -35,6 +35,12 @@ internal object DuoMusicBridge {
   var isPlaying by mutableStateOf(false)
   var isLoading by mutableStateOf(false)
   var artwork by mutableStateOf<Bitmap?>(null)
+  var transitionArtwork by mutableStateOf<Bitmap?>(null)
+    private set
+  val artworkTransitionPending: Boolean get() = transitionArtwork != null
+  var transitionStartedMs = 0L
+    private set
+  val backgroundCache = android.util.LruCache<String, Pair<Color, Color>>(32)
   var artworkTrackId by mutableStateOf<String?>(null)
   var artworkSeq by mutableLongStateOf(0L)
   var bgPrimary by mutableStateOf<Color?>(null)
@@ -62,20 +68,19 @@ internal object DuoMusicBridge {
         renderVisible = upperRenderVisible,
         showVisualizer = showVisualizer,
         hasArtwork = artwork != null,
+        artworkPending = artworkTransitionPending,
       )
 
   fun nextSequence(nextTrackId: String?): Long {
     val next = requestSeq + 1L
     requestSeq = next
     trackId = nextTrackId
-    // Artwork from the previous request must never survive a track switch.
+    // Keep a display-only fallback separate from the verified current artwork.
+    transitionArtwork = if (active) artwork ?: transitionArtwork else null
+    transitionStartedMs = SystemClock.elapsedRealtime()
     artwork = null
     artworkTrackId = null
     artworkSeq = next
-    // Colours, features and lyrics are all track-derived; never let the previous track's copy
-    // paint the upper screen while the new track's metadata is still arriving.
-    bgPrimary = null
-    bgSecondary = null
     visualizerFeatures = null
     visualizerPalette = null
     lyricsState = null
@@ -95,6 +100,14 @@ internal object DuoMusicBridge {
     artwork = bitmap
     artworkTrackId = expectedTrackId
     artworkSeq = expectedSeq
+    if (bitmap != null) transitionArtwork = null
+  }
+
+  fun finishArtworkTransition(trackId: String?, seq: Long) {
+    if (!matches(trackId, seq) || artwork != null) return
+    transitionArtwork = null
+    bgPrimary = null
+    bgSecondary = null
   }
 
   fun clear() {
@@ -116,11 +129,13 @@ internal object DuoMusicBridge {
     lyricsState = null
     bgPrimary = null
     bgSecondary = null
+    transitionArtwork = null
+    transitionStartedMs = 0L
     artwork = null
     artworkTrackId = null
     artworkSeq = 0L
     trackId = null
-    requestSeq = 0L
+    requestSeq++
   }
 }
 

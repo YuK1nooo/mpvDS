@@ -214,8 +214,10 @@ fun FileSystemBrowserScreen(path: String? = null) {
   // State collection
   val currentPath by viewModel.currentPath.collectAsState()
   val isActiveBrowserPage = app.gyrolet.mpvrx.ui.utils.LocalNavigationPageActive.current
-  androidx.lifecycle.compose.LifecycleResumeEffect(viewModel, isActiveBrowserPage, currentPath) {
-    if (isActiveBrowserPage) viewModel.startWatching()
+  val isLoading by viewModel.isLoading.collectAsState()
+  val watchDirectory = isActiveBrowserPage && !isLoading && currentPath != viewModel.storageRootsMarker
+  androidx.lifecycle.compose.LifecycleResumeEffect(viewModel, watchDirectory, currentPath) {
+    if (watchDirectory) viewModel.startWatching()
     onPauseOrDispose { viewModel.stopWatching() }
   }
   val sortedItems by viewModel.items.collectAsState()
@@ -237,7 +239,6 @@ fun FileSystemBrowserScreen(path: String? = null) {
   val recentlyPlayedFilePath by viewModel.recentlyPlayedFilePath.collectAsState()
   val newVideoIds by viewModel.newVideoIds.collectAsState()
   val watchedVideoIds by viewModel.watchedVideoIds.collectAsState()
-  val isLoading by viewModel.isLoading.collectAsState()
   val error by viewModel.error.collectAsState()
   val isAtRoot by viewModel.isAtRoot.collectAsState()
   val isArchiveBrowser = path?.let(ZipArchiveMedia::isBrowserPath) == true

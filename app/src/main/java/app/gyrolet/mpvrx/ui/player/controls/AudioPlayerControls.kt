@@ -1698,20 +1698,26 @@ fun AudioPlayerControls(
   LaunchedEffect(albumArtBitmap, duoTrackKey, duoTrackSeq, duoMusicVisible, upperRenderVisible) {
     if (!duoMusicVisible || !upperRenderVisible) return@LaunchedEffect
     val art = albumArtBitmap
+    val bridge = app.gyrolet.mpvrx.ui.player.DuoMusicBridge
     if (art == null) {
-      if (app.gyrolet.mpvrx.ui.player.DuoMusicBridge.matches(duoTrackKey, duoTrackSeq)) {
-        app.gyrolet.mpvrx.ui.player.DuoMusicBridge.bgPrimary = null
-        app.gyrolet.mpvrx.ui.player.DuoMusicBridge.bgSecondary = null
-      }
+      val started = bridge.transitionStartedMs
+      fun remaining(limit: Long) = limit - (android.os.SystemClock.elapsedRealtime() - started)
+      kotlinx.coroutines.delay(remaining(220L))
+      if (!bridge.matches(duoTrackKey, duoTrackSeq)) return@LaunchedEffect
+      if (bridge.isLoading) kotlinx.coroutines.delay(remaining(350L))
+      bridge.finishArtworkTransition(duoTrackKey, duoTrackSeq)
       return@LaunchedEffect
     }
-    val colors =
-      withContext(Dispatchers.Default) {
-        runCatching { app.gyrolet.mpvrx.ui.player.extractLowSatDuoColors(art) }.getOrNull()
+    val cached = duoTrackKey?.let { bridge.backgroundCache.get(it) }
+    val colors = cached ?: withContext(Dispatchers.Default) {
+      runCatching { app.gyrolet.mpvrx.ui.player.extractLowSatDuoColors(art) }.getOrNull()
+    }
+    if (bridge.matches(duoTrackKey, duoTrackSeq)) {
+      if (cached == null && duoTrackKey != null && colors != null) {
+        bridge.backgroundCache.put(duoTrackKey, colors)
       }
-    if (app.gyrolet.mpvrx.ui.player.DuoMusicBridge.matches(duoTrackKey, duoTrackSeq)) {
-      app.gyrolet.mpvrx.ui.player.DuoMusicBridge.bgPrimary = colors?.first
-      app.gyrolet.mpvrx.ui.player.DuoMusicBridge.bgSecondary = colors?.second
+      bridge.bgPrimary = colors?.first
+      bridge.bgSecondary = colors?.second
     }
   }
 

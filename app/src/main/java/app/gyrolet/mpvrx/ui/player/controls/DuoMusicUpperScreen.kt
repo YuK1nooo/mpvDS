@@ -4,6 +4,9 @@ package app.gyrolet.mpvrx.ui.player.controls
 import app.gyrolet.mpvrx.R as DuoR
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,19 +83,24 @@ internal fun DuoMusicUpperScreen(
   opaqueSlide: Boolean = false,
 ) {
   val colors = MaterialTheme.colorScheme
-  val bg1 = DuoMusicBridge.bgPrimary ?: colors.surfaceContainerHigh
-  val bg2 = DuoMusicBridge.bgSecondary ?: colors.surfaceContainer
+  val reducedMotion = AppMotion.playerReducedMotion()
+  val transition = if (reducedMotion) snap<Color>() else tween<Color>(240, easing = FastOutSlowInEasing)
+  val target1 = DuoMusicBridge.bgPrimary ?: colors.surfaceContainerHigh
+  val target2 = DuoMusicBridge.bgSecondary ?: colors.surfaceContainer
+  val bg1 by animateColorAsState(target1, transition, label = "upperPrimary")
+  val bg2 by animateColorAsState(target2, transition, label = "upperSecondary")
   val duoRes = androidx.compose.ui.platform.LocalResources.current
   val windowRenderVisible = rememberWindowRenderVisible()
   SideEffect { DuoMusicBridge.upperRenderVisible = windowRenderVisible }
   DisposableEffect(Unit) { onDispose { DuoMusicBridge.upperRenderVisible = false } }
-  val isLightBg = remember(bg1, bg2) { (bg1.luminance() + bg2.luminance()) * 0.5f > 0.45f }
-  val fgColor = if (isLightBg) Color(0xFF1F1B2C) else Color(0xFFF3EEFA)
+  val isLightBg = (target1.luminance() + target2.luminance()) * 0.5f > 0.45f
+  val fgColor by animateColorAsState(
+    if (isLightBg) Color(0xFF1F1B2C) else Color(0xFFF3EEFA), transition, label = "upperText",
+  )
   val subFgColor = fgColor.copy(alpha = 0.68f)
 
   val syncedLines = DuoMusicBridge.lyricsState?.lyrics?.synced.orEmpty()
   val hasSyncedLyrics = syncedLines.isNotEmpty()
-  val reducedMotion = AppMotion.playerReducedMotion()
   val transitionMs = if (reducedMotion) 0 else 180
 
   Box(
@@ -322,7 +330,7 @@ private fun DuoUpperMediaBody(
     bridgeArtwork?.takeIf {
       DuoMusicBridge.artworkTrackId == DuoMusicBridge.trackId &&
         DuoMusicBridge.artworkSeq == DuoMusicBridge.requestSeq
-    }
+    } ?: DuoMusicBridge.transitionArtwork
   val isPlaying = DuoMusicBridge.isPlaying
   val features = DuoMusicBridge.visualizerFeatures
   val visPalette = DuoMusicBridge.visualizerPalette

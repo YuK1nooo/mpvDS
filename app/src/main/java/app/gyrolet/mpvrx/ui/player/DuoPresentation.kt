@@ -2,6 +2,9 @@
 package app.gyrolet.mpvrx.ui.player
 
 import android.app.Presentation
+import android.content.Intent
+import android.net.Uri
+import android.util.AndroidRuntimeException
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -269,12 +272,25 @@ internal class DuoPresentation(
           }
           onDispose { move = null }
         }
+        val hostUriHandler = remember(host) {
+          object : UriHandler {
+            override fun openUri(uri: String) {
+              val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+              try {
+                host.startActivity(intent)
+              } catch (_: AndroidRuntimeException) {
+                host.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+              }
+            }
+          }
+        }
         CompositionLocalProvider(
           LocalDuoInput provides this@DuoPresentation,
           LocalActivity provides host,
           LocalActivityResultRegistryOwner provides host,
           LocalOnBackPressedDispatcherOwner provides host,
           LocalContext provides host,
+          LocalUriHandler provides hostUriHandler,
         ) {
           Box(
             Modifier
