@@ -468,6 +468,17 @@ private fun checkDirectoryLoading() = runBlocking {
 }
 
 fun main() {
+    check(videoCoverTimeUs(90_000L, 33f) == 29_700_000L)
+    check(videoCoverTimeUs(90_000L, 100f) == 89_900_000L)
+    check(videoCoverTimeUs(60_000L, 12.5f) == 7_500_000L)
+    check(videoCoverTimeUs(50L, 90f) == 0L)
+    check(videoCoverTimeUs(0L, 33f) == 0L)
+    check(videoCoverTimeUs(10_000L, Float.NaN) == 0L)
+    check(stageResumeSeconds(1_200_000L, 0.63f) == 756L)
+    check(stageResumeSeconds(7_200_000L, 0.75f) == 5400L)
+    check(stageResumeSeconds(0L, 0.5f) == null)
+    check(stageResumeSeconds(5_000L, 1f) == null)
+    check(stageResumeSeconds(5_000L, Float.NaN) == null)
     val listing = listOf("video")
     val index = DirectoryPlaybackIndex(listing, setOf("path", "uri", "zip"))
     check(DirectoryPlaybackIndex.classify(listing, index, "music") == Decision.SKIP)

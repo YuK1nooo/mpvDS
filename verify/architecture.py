@@ -328,3 +328,21 @@ assert events030.index('DirectoryPlaybackIndex.classify') < events030.index('.co
 assert 'collectLatest' not in events030 and 'videoPlaybackIdentifiers(video)' in fs
 assert 'playbackIndex = DirectoryPlaybackIndex(items, keys)' in fs and 'index.listing !== items' in seq
 print('PASS v0.3.0 hidden music polling, capture demand and directory event filtering')
+
+# v0.3.0 browser covers: one source per local file/mode, no resume-driven decoding.
+cover = thumbnail_source.split('private suspend fun generateLocalThumbnail(', 1)[1].split('private fun generateEmbeddedArtwork(', 1)[0]
+assert 'video-thumb-v4|' in thumbnail_source and 'needsHighResVideo' not in cover
+assert 'coverChoices.get(identity)' in cover and 'coverChoices.put(identity, choice)' in cover
+assert 'videoCoverTimeUs(duration, percent)' in cover
+assert 'CoverChoice(CoverSource.FAST, timeUs)' in cover and 'CoverChoice(CoverSource.RETRIEVER, timeUs)' in cover
+assert 'progressFraction' not in cover and 'timeRemaining' not in cover
+
+palette030 = upper.split('LaunchedEffect(stageKey, effectiveBitmap)', 1)[1].split('LaunchedEffect(focusedItem?.id, target, revision)', 1)[0]
+assert 'extractLowSatDuoColors(bitmap)' in palette030 and 'fetchFullDelayMs' not in palette030
+assert 'if (!item.squareArtwork) delay(plan.paletteDelayMs)' in palette030
+assert 'if (rawPalette != null)' in palette030 and 'DuoUpperStageBridge.focusedItem?.id == item.id' in palette030
+assert 'thumbnailRepository.cacheRevision.value == revision' in palette030
+assert 'delay(plan.fetchFullDelayMs)' in upper and 'DuoR.string.duo_video_resume' in upper
+assert 'stageResumeSeconds(it.duration, fraction)' in upper
+assert 'DuoVideoPreviewBridge.targetSec' in source218('player/controls/DuoVideoUpperPreview.kt')
+print('PASS v0.3.0 shared video cover choices, resume text and independent music tint')

@@ -1322,10 +1322,12 @@ private fun RecentVideoCard(
   val widthPx = with(density) { cardWidth.roundToPx() }
   val heightPx = if (isAudio) widthPx else (widthPx * 9 / 16)
 
-  var thumbnail by remember(video.path, showThumbnail) {
+  val revision by thumbnailRepository.cacheRevision.collectAsState()
+  val stageId = remember(video) { app.gyrolet.mpvrx.ui.player.videoStageId(video) }
+  var thumbnail by remember(stageId, showThumbnail, revision, widthPx, heightPx) {
     mutableStateOf(if (showThumbnail) thumbnailRepository.peekThumbnailFromMemory(video, widthPx, heightPx) else null)
   }
-  LaunchedEffect(video.path, showThumbnail) {
+  LaunchedEffect(stageId, showThumbnail, revision, widthPx, heightPx) {
     if (showThumbnail && thumbnail == null) {
       thumbnail = thumbnailRepository.getThumbnail(video, widthPx, heightPx)
     }
@@ -1338,13 +1340,14 @@ private fun RecentVideoCard(
     onLongClick = onLongClick,
     isAudio = isAudio,
     preview =
-      remember(video.path, video.displayName, video.durationFormatted, progress, isAudio, thumbnail) {
-        val fraction = progress?.takeIf { it > 0.01f }?.coerceIn(0f, 1f)
+      remember(stageId, video.displayName, video.durationFormatted, video.resolution, progress, isWatched, isAudio, thumbnail) {
+        val fraction = progress?.takeIf { !isWatched && it > 0.01f }?.coerceIn(0f, 1f)
         DuoPreviewItem(
-          id = "video:${video.path}",
+          id = stageId,
           kind = DuoPreviewKind.VIDEO,
           title = video.displayName.ifBlank { video.title },
           subtitle = video.bucketDisplayName,
+          badges = listOfNotNull(video.resolution.takeIf { !isAudio && it.isNotBlank() }),
           metaLine = video.durationFormatted,
           progressFraction = fraction,
           progressLabel = fraction?.let { duoRes.getString(DuoR.string.duo_progress, (it * 100f).toInt()) } ?: "",

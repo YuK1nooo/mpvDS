@@ -28,6 +28,7 @@ import app.gyrolet.mpvrx.preferences.ThumbnailGenerator
 import app.gyrolet.mpvrx.preferences.ThumbnailMode
 import app.gyrolet.mpvrx.repository.NetworkRepository
 import app.gyrolet.mpvrx.ui.player.resolveLocalPath
+import app.gyrolet.mpvrx.ui.player.videoCoverTimeUs
 import app.gyrolet.mpvrx.utils.memory.BitmapMemoryCache
 import `is`.xyz.mpv.FastThumbnails
 import kotlinx.coroutines.CancellationException
@@ -49,6 +50,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -124,6 +127,12 @@ class ThumbnailRepository(
     val dateModified: Long,
     val duration: Long,
   )
+
+  // Small, size-independent decisions only. No bitmaps or second disk index.
+  private enum class CoverSource { ARTWORK, FAST, RETRIEVER, SYSTEM }
+  private data class CoverChoice(val source: CoverSource, val timeUs: Long = 0L)
+  private val coverChoices = LruCache<String, CoverChoice>(1024)
+  private val coverLocks = Array(32) { Mutex() }
 
   private val localMetadataCache = LruCache<String, ResolvedMetadata>(4096)
   private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -366,6 +375,7 @@ class ThumbnailRepository(
       resolvedThumbnailKeys.evictAll()
       synchronized(latestMemoryKeyByPath) { latestMemoryKeyByPath.evictAll() }
       localMetadataCache.evictAll()
+      coverChoices.evictAll()
       networkThumbnailFailedAt.clear()
       synchronized(localThumbnailFailedAt) { localThumbnailFailedAt.evictAll() }
 
@@ -521,18 +531,15 @@ class ThumbnailRepository(
     }
   }
 
-  /** Memory-only lookup at any previously cached size for this local media path. */
+  /** No path resolution or MediaStore query on the composition thread. */
   fun peekAnyThumbnailFromMemory(video: Video): Bitmap? {
     if (isNetworkUrl(video.path)) return null
-    val path = runCatching { canonicalLocalPath(video) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
-    val key = synchronized(latestMemoryKeyByPath) { latestMemoryKeyByPath.get(path) } ?: return null
+    val key = latestMemoryKeyByPath.get(peekIdentity(video, 0, 0)) ?: return null
     return synchronized(memoryCache) { memoryCache.get(key) }
   }
 
   private fun rememberMemoryKey(video: Video, key: String) {
-    if (isNetworkUrl(video.path)) return
-    val path = runCatching { canonicalLocalPath(video) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
-    synchronized(latestMemoryKeyByPath) { latestMemoryKeyByPath.put(path, key) }
+    if (!isNetworkUrl(video.path)) latestMemoryKeyByPath.put(peekIdentity(video, 0, 0), key)
   }
 
   private fun peekIdentity(
@@ -556,7 +563,7 @@ class ThumbnailRepository(
     "${
       when {
         artworkTier > 0 -> "audio-art-v5|$artworkTier"
-        videoTier > 0 -> "video-thumb-v3|$videoTier"
+        videoTier > 0 -> "video-thumb-v4|$videoTier"
         else -> "video-thumb-v2"
       }
     }|${diskVideoBaseKey(video)}|" +
@@ -780,41 +787,49 @@ class ThumbnailRepository(
         else -> scaleBitmap(bitmap, widthPx, heightPx)
       }
 
-    var fallback: Bitmap? = null
-    if (generator != ThumbnailGenerator.Native) {
-      // MediaStore's generated audio thumbnail can be smaller than the artwork embedded in the
-      // source file. Auto therefore prefers the original embedded image and uses MediaStore only
-      // when native extraction is unavailable. Explicit MediaStore mode remains Android-only.
-      if (generator == ThumbnailGenerator.Auto && isAudio) {
+    // MediaStore owns the image in strict mode. Audio keeps its original preference order.
+    if (generator == ThumbnailGenerator.MediaStore || isAudio) {
+      if (isAudio && generator != ThumbnailGenerator.MediaStore) {
         generateEmbeddedArtwork(video, dimension)?.let { return fitRequest(it) }
+        if (generator == ThumbnailGenerator.Native) return null
       }
-      val msBitmap = MediaStoreThumbnailLoader.load(context, video, canonicalPath, dimension, isAudio)
-      if (msBitmap != null) {
-        val needsHighResVideo =
-          generator == ThumbnailGenerator.Auto && !isAudio && videoTier > MAX_THUMBNAIL_SIZE
-        if (!needsHighResVideo || (msBitmap.width >= widthPx && msBitmap.height >= heightPx)) {
-          return fitRequest(msBitmap)
-        }
-        fallback = msBitmap
-      }
-      // Auto already attempted embedded audio before asking MediaStore.
-      if (generator == ThumbnailGenerator.MediaStore || isAudio) return null
+      return MediaStoreThumbnailLoader.load(context, video, canonicalPath, dimension, isAudio)?.let(::fitRequest)
+    }
+
+    // Both screens use the same decoder and timestamp. A failed HD upgrade keeps the card preview.
+    val percent = when (mode) {
+      ThumbnailMode.Smart -> 33f
+      ThumbnailMode.FrameAtPosition -> browserPreferences.thumbnailFramePosition.get()
+      ThumbnailMode.FirstFrame, ThumbnailMode.EmbeddedThumbnail -> 0f
+    }
+    val identity = "${cacheRevision.value}|${diskVideoBaseKey(video)}|$generator|$mode|$percent"
+    suspend fun decode(choice: CoverChoice): Bitmap? {
       currentCoroutineContext().ensureActive()
+      return when (choice.source) {
+        CoverSource.ARTWORK -> generateEmbeddedArtwork(video, dimension)
+        CoverSource.FAST -> generateWithFastThumbnails(video, canonicalPath, choice.timeUs, dimension)
+        CoverSource.RETRIEVER -> extractLocalVideoFrame(video, choice.timeUs, dimension)
+        CoverSource.SYSTEM -> MediaStoreThumbnailLoader.load(context, video, canonicalPath, dimension, false)
+      }?.let(::fitRequest)
     }
 
-    if (isAudio || mode == ThumbnailMode.Smart || mode == ThumbnailMode.EmbeddedThumbnail) {
-      generateEmbeddedArtwork(video, dimension)
-        ?.let { return fitRequest(it) }
-      if (isAudio) {
-        return null
+    coverChoices.get(identity)?.let { return decode(it) }
+    return coverLocks[identity.hashCode() and coverLocks.lastIndex].withLock {
+      coverChoices.get(identity)?.let { return@withLock decode(it) }
+      suspend fun select(choice: CoverChoice): Bitmap? =
+        decode(choice)?.also { coverChoices.put(identity, choice) }
+
+      if (mode == ThumbnailMode.Smart || mode == ThumbnailMode.EmbeddedThumbnail) {
+        select(CoverChoice(CoverSource.ARTWORK))?.let { return@withLock it }
       }
+      val duration = if (percent > 0f) {
+        resolveLocalMetadata(video, canonicalPath).duration.takeIf { it > 0L } ?: extractDurationFallback(video)
+      } else 0L
+      val timeUs = videoCoverTimeUs(duration, percent)
+      select(CoverChoice(CoverSource.FAST, timeUs))
+        ?: select(CoverChoice(CoverSource.RETRIEVER, timeUs))
+        ?: if (generator == ThumbnailGenerator.Auto) select(CoverChoice(CoverSource.SYSTEM)) else null
     }
-
-    generateWithFastThumbnails(video, mode, dimension)?.let {
-      return fitRequest(it)
-    }
-
-    return extractLocalVideoFrame(video, dimension, dimension) ?: fallback?.let { fitRequest(it) }
   }
 
   private fun generateEmbeddedArtwork(
@@ -856,63 +871,19 @@ class ThumbnailRepository(
 
   private suspend fun generateWithFastThumbnails(
     video: Video,
-    mode: ThumbnailMode,
+    path: String,
+    timeUs: Long,
     dimension: Int,
   ): Bitmap? {
-    val canonicalPath = canonicalLocalPath(video)
-    if (video.isAudio || canonicalPath.isBlank()) return null
-    val targetVideo = if (video.path != canonicalPath) video.copy(path = canonicalPath) else video
-
-    val resolvedDuration =
-      if (targetVideo.duration > 0L) {
-        targetVideo.duration
-      } else {
-        val metaDur = resolveLocalMetadata(targetVideo, canonicalPath).duration
-        if (metaDur > 0L) metaDur else extractDurationFallback(targetVideo)
-      }
-    val durationSeconds = resolvedDuration.coerceAtLeast(0L) / 1000.0
-    val requestedPosition =
-      when (mode) {
-        ThumbnailMode.FirstFrame, ThumbnailMode.EmbeddedThumbnail -> 0.0
-        ThumbnailMode.FrameAtPosition ->
-          durationSeconds * (browserPreferences.thumbnailFramePosition.get() / 100.0).coerceIn(0.0, 1.0)
-        ThumbnailMode.Smart -> durationSeconds * 0.33
-      }
-    val lastSafePosition = (durationSeconds - 0.1).coerceAtLeast(0.0)
-    val positions =
-      listOf(requestedPosition)
-        .map { position ->
-          if (durationSeconds > 0.0) position.coerceIn(0.0, lastSafePosition) else position.coerceAtLeast(0.0)
-        }.distinct()
-
-    var lastSolidBitmap: Bitmap? = null
-    for (position in positions) {
-      val bitmap =
-        try {
-          FastThumbnails.generateAsync(
-            targetVideo.path,
-            position,
-            dimension,
-            useHwDec = false,
-          )
-        } catch (cancellation: CancellationException) {
-          lastSolidBitmap?.takeUnless { it.isRecycled }?.recycle()
-          throw cancellation
-        } catch (_: Exception) {
-          continue
-        } ?: continue
-
-      if (mode == ThumbnailMode.Smart && isMostlySolidThumbnail(bitmap)) {
-        lastSolidBitmap?.takeUnless { it.isRecycled }?.recycle()
-        lastSolidBitmap = bitmap
-        continue
-      }
-
-      lastSolidBitmap?.takeUnless { it.isRecycled }?.recycle()
-      return rotateNativeThumbnail(video, bitmap)
-    }
-
-    return lastSolidBitmap?.let { rotateNativeThumbnail(video, it) }
+    if (path.isBlank()) return null
+    val bitmap = try {
+      FastThumbnails.generateAsync(path, timeUs / 1_000_000.0, dimension, useHwDec = false)
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (_: Exception) {
+      null
+    } ?: return null
+    return rotateNativeThumbnail(video, bitmap)
   }
 
   private suspend fun rotateNativeThumbnail(
@@ -945,25 +916,12 @@ class ThumbnailRepository(
     return rotated
   }
 
-  private fun extractLocalVideoFrame(
-    video: Video,
-    widthPx: Int,
-    heightPx: Int,
-  ): Bitmap? =
+  private fun extractLocalVideoFrame(video: Video, timeUs: Long, dimension: Int): Bitmap? =
     runCatching {
       val retriever = MediaMetadataRetriever()
       try {
         setLocalDataSource(retriever, video)
-        extractFrameWithStrategy(
-          retriever = retriever,
-          strategy =
-            browserPreferences.thumbnailMode.get().toThumbnailStrategy(
-              browserPreferences.thumbnailFramePosition.get(),
-            ),
-          targetWidth = widthPx.takeIf { it > 0 },
-          targetHeight = heightPx.takeIf { it > 0 },
-          videoPath = canonicalLocalPath(video),
-        )
+        getFrameAt(retriever, timeUs, dimension, dimension)?.let { rotateBitmapIfNeeded(retriever, it) }
       } finally {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) retriever.close() else retriever.release()
       }

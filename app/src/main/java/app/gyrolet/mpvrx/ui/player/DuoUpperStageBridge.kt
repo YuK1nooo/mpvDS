@@ -11,6 +11,10 @@ import androidx.compose.ui.graphics.Color
 import app.gyrolet.mpvrx.domain.media.model.Video
 import app.gyrolet.mpvrx.utils.memory.BitmapMemoryCache
 
+// Activity and progress changes must not invalidate the upper artwork or palette.
+internal fun videoStageId(video: Video): String =
+    "video:${video.path}|${video.uri}|${video.size}|${video.dateModified}|${video.duration}"
+
 enum class DuoPreviewKind {
   VIDEO,
   FOLDER,

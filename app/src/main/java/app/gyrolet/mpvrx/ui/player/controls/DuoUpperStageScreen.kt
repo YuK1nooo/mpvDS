@@ -5,7 +5,6 @@ import app.gyrolet.mpvrx.R as DuoR
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -53,7 +52,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +84,7 @@ import app.gyrolet.mpvrx.repository.MediaFileRepository
 import app.gyrolet.mpvrx.ui.player.DeclaredPlaybackMediaKind
 import app.gyrolet.mpvrx.ui.player.DuoPreviewItem
 import app.gyrolet.mpvrx.ui.player.DuoPreviewKind
+import app.gyrolet.mpvrx.ui.player.stageResumeSeconds
 import app.gyrolet.mpvrx.ui.player.DuoProfileSummary
 import app.gyrolet.mpvrx.ui.player.DuoUpperStageBridge
 import app.gyrolet.mpvrx.ui.player.MediaPlaybackService
@@ -101,6 +100,8 @@ import app.gyrolet.mpvrx.ui.player.shouldStartEmptyStageFallback
 import app.gyrolet.mpvrx.ui.theme.AppMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.text.SimpleDateFormat
@@ -220,9 +221,8 @@ private fun mapDuoStageColor(color: Color, isDarkTheme: Boolean): Color {
 /**
  * Upper-screen 16:9 immersive preview stage for AYN Thor dual-screen mode.
  *
- * Three-stage debounced loading keyed by the focused item id keeps rapid focus movement cheap:
- * Stage 0 shows the cached bitmap or a placeholder immediately, Stage 1 loads the full artwork
- * after 150 ms of dwell, and Stage 2 extracts the palette after ~80 ms (or 0 ms when cached).
+ * Show memory artwork first. Music tint follows the first available pixels independently
+ * of the 150 ms dwell for HD artwork. Other cards retain their short palette debounce.
  * Palette colors are cached raw and mapped to the current light/dark theme at render time.
  */
 @Composable
@@ -247,10 +247,6 @@ internal fun DuoUpperStageScreen(
     }
 
   var requestSeq by remember { mutableLongStateOf(0L) }
-  var targetBg1 by remember { mutableStateOf(tokens.defaultBg1) }
-  var targetBg2 by remember { mutableStateOf(tokens.defaultBg2) }
-  var lastRawPalette by remember { mutableStateOf<Pair<Color, Color>?>(null) }
-  var themeRemapReady by remember { mutableStateOf(false) }
   var squarePixels by remember { mutableStateOf(IntSize.Zero) }
   var widePixels by remember { mutableStateOf(IntSize.Zero) }
   val pixels = if (focusedItem?.squareArtwork == true) squarePixels else widePixels
@@ -283,7 +279,17 @@ internal fun DuoUpperStageScreen(
     }
   val syncImmediateBitmap = syncBitmapResult.first
   val exactMemoryHit = syncBitmapResult.second
-  val effectiveBitmap = asyncLoadedBitmap ?: syncImmediateBitmap
+  // A cold list card may finish while the upper screen is still waiting for focus to settle.
+  var arrivingCard by remember(stageKey) { mutableStateOf<Bitmap?>(null) }
+  val effectiveBitmap = asyncLoadedBitmap ?: syncImmediateBitmap ?: arrivingCard
+  LaunchedEffect(stageKey, effectiveBitmap == null, settledArtworkItemId) {
+    val video = focusedItem?.videoForThumb ?: return@LaunchedEffect
+    if (effectiveBitmap != null || !focusedItem.squareArtwork || settledArtworkItemId == focusedItem.id) return@LaunchedEffect
+    thumbnailRepository.thumbnailReadyKeys.onSubscription { emit("") }.first {
+      arrivingCard = thumbnailRepository.peekAnyThumbnailFromMemory(video)
+      arrivingCard != null
+    }
+  }
   val effectiveImageBitmap = remember(effectiveBitmap) { effectiveBitmap?.asImageBitmap() }
   val currentHasArtworkSource =
     focusedItem != null &&
@@ -316,53 +322,49 @@ internal fun DuoUpperStageScreen(
     }
   }
 
+  var rawPalette by remember(stageKey) { mutableStateOf(DuoUpperStageBridge.cachedPalette(stageKey)) }
+  val plan = planDuoStageLoad(syncImmediateBitmap != null, currentHasArtworkSource, rawPalette != null)
+  var paletteUnavailable by remember(stageKey, effectiveBitmap) { mutableStateOf(false) }
+  // Independent of HD decoding. Once the preview has supplied colors, upgrading it cannot recolor the page.
+  LaunchedEffect(stageKey, effectiveBitmap) {
+    val item = focusedItem ?: return@LaunchedEffect
+    val bitmap = effectiveBitmap ?: return@LaunchedEffect
+    if (rawPalette != null) return@LaunchedEffect
+    if (!item.squareArtwork) delay(plan.paletteDelayMs)
+    val colors = withContext(Dispatchers.Default) {
+      if (bitmap.isRecycled) null else extractLowSatDuoColors(bitmap)
+    }
+    if (colors == null) {
+      paletteUnavailable = true
+      return@LaunchedEffect
+    }
+    if (DuoUpperStageBridge.focusedItem?.id == item.id && thumbnailRepository.cacheRevision.value == revision) {
+      DuoUpperStageBridge.rememberPalette(stageKey, colors)
+      rawPalette = colors
+    }
+  }
+
   LaunchedEffect(focusedItem?.id, target, revision) {
     val item = focusedItem
     requestSeq += 1L
     val mySeq = requestSeq
     if (item == null) {
-      lastRawPalette = null
       asyncLoadedBitmap = null
       settledArtworkItemId = null
-      targetBg1 = tokens.defaultBg1
-      targetBg2 = tokens.defaultBg2
       DuoUpperStageBridge.lastDisplayedBitmap = null
       DuoUpperStageBridge.lastDisplayedItemId = null
       DuoUpperStageBridge.lastBgPrimary = null
       DuoUpperStageBridge.lastBgSecondary = null
       return@LaunchedEffect
     }
-    lastRawPalette = null
-    val startMs = SystemClock.elapsedRealtime()
     val immediate = syncImmediateBitmap
     val hasArtworkSource =
       item.videoForThumb != null ||
         !item.artworkUrl.isNullOrBlank() ||
         !item.folderBucketId.isNullOrBlank()
-    val cachedPalette = DuoUpperStageBridge.cachedPalette(stageKey)
-    val plan =
-      planDuoStageLoad(
-        hasCachedBitmap = immediate != null,
-        hasArtworkSource = hasArtworkSource,
-        hasCachedPalette = cachedPalette != null,
-      )
-    var paletteApplied = false
     // Stage 0: switch text and cover immediately; a miss shows the placeholder without flashing black.
     DuoUpperStageBridge.lastDisplayedBitmap = immediate
     DuoUpperStageBridge.lastDisplayedItemId = if (immediate != null) item.id else null
-    if (immediate == null) {
-      DuoUpperStageBridge.lastBgPrimary = null
-      DuoUpperStageBridge.lastBgSecondary = null
-    }
-    if (cachedPalette != null) {
-      lastRawPalette = cachedPalette
-      targetBg1 = mapDuoStageColor(cachedPalette.first, isDarkTheme)
-      targetBg2 = mapDuoStageColor(cachedPalette.second, isDarkTheme)
-      DuoUpperStageBridge.lastBgPrimary = targetBg1
-      DuoUpperStageBridge.lastBgSecondary = targetBg2
-      paletteApplied = true
-    }
-    var stageBitmap = immediate
     if (!hasArtworkSource || exactMemoryHit || immediate != null) {
       settledArtworkItemId = item.id
     }
@@ -403,15 +405,13 @@ internal fun DuoUpperStageScreen(
             else -> null
           }
         }
-      if (loaded != null) {
-        DuoUpperStageBridge.rememberBitmap(stageKey, loaded)
-      }
       if (
+        revision == thumbnailRepository.cacheRevision.value &&
         isDuoStageResultFresh(requestSeq, mySeq, DuoUpperStageBridge.focusedItem?.id, item.id)
       ) {
         settledArtworkItemId = item.id
         if (loaded != null) {
-          stageBitmap = loaded
+          DuoUpperStageBridge.rememberBitmap(stageKey, loaded)
           asyncLoadedBitmap = loaded
           DuoUpperStageBridge.lastDisplayedBitmap = loaded
           DuoUpperStageBridge.lastDisplayedItemId = item.id
@@ -419,61 +419,29 @@ internal fun DuoUpperStageScreen(
       }
     }
 
-    // Stage 2: after a short dwell extract the low-saturation palette (cached raw, mapped per theme).
-    if (!paletteApplied && stageBitmap != null && plan.paletteDelayMs > 0L) {
-      val elapsed = SystemClock.elapsedRealtime() - startMs
-      val remaining = (plan.paletteDelayMs - elapsed).coerceAtLeast(0L)
-      if (remaining > 0L) delay(remaining)
-      val colors =
-        withContext(Dispatchers.Default) {
-          extractLowSatDuoColors(stageBitmap)
-        }
-      if (
-        colors != null &&
-          isDuoStageResultFresh(requestSeq, mySeq, DuoUpperStageBridge.focusedItem?.id, item.id)
-      ) {
-        lastRawPalette = colors
-        targetBg1 = mapDuoStageColor(colors.first, isDarkTheme)
-        targetBg2 = mapDuoStageColor(colors.second, isDarkTheme)
-        DuoUpperStageBridge.lastBgPrimary = targetBg1
-        DuoUpperStageBridge.lastBgSecondary = targetBg2
-        DuoUpperStageBridge.rememberPalette(stageKey, colors)
-        paletteApplied = true
-      }
-    }
-    if (
-      !paletteApplied &&
-        isDuoStageResultFresh(requestSeq, mySeq, DuoUpperStageBridge.focusedItem?.id, item.id)
-    ) {
-      targetBg1 = tokens.defaultBg1
-      targetBg2 = tokens.defaultBg2
-      DuoUpperStageBridge.lastBgPrimary = null
-      DuoUpperStageBridge.lastBgSecondary = null
-    }
   }
 
-  val latestFocusedForTheme by rememberUpdatedState(focusedItem)
-  val latestRawPaletteForTheme by rememberUpdatedState(lastRawPalette)
-  LaunchedEffect(isDarkTheme, tokens.defaultBg1, tokens.defaultBg2) {
-    if (!themeRemapReady) {
-      themeRemapReady = true
-      return@LaunchedEffect
-    }
-    val raw = latestRawPaletteForTheme
-    if (raw != null && latestFocusedForTheme != null) {
-      targetBg1 = mapDuoStageColor(raw.first, isDarkTheme)
-      targetBg2 = mapDuoStageColor(raw.second, isDarkTheme)
-      DuoUpperStageBridge.lastBgPrimary = targetBg1
-      DuoUpperStageBridge.lastBgSecondary = targetBg2
-    } else {
-      targetBg1 = tokens.defaultBg1
-      targetBg2 = tokens.defaultBg2
-    }
+  // Avoid a one-frame default-color flash while the next palette is being computed.
+  var previousPalette by remember { mutableStateOf<Pair<Color, Color>?>(null) }
+  val sampling = effectiveBitmap != null && !paletteUnavailable
+  val colors = rawPalette ?: previousPalette.takeIf { sampling || waitingForArtwork }
+  val mapped = remember(colors, isDarkTheme) {
+    colors?.let { mapDuoStageColor(it.first, isDarkTheme) to mapDuoStageColor(it.second, isDarkTheme) }
   }
-
+  val targetBg1 = mapped?.first ?: tokens.defaultBg1
+  val targetBg2 = mapped?.second ?: tokens.defaultBg2
+  SideEffect {
+    previousPalette = colors
+    DuoUpperStageBridge.lastBgPrimary = targetBg1.takeIf { colors != null }
+    DuoUpperStageBridge.lastBgSecondary = targetBg2.takeIf { colors != null }
+  }
   val bgAnimSpec =
     tween<Color>(
-      durationMillis = if (reducedMotion) 0 else 240,
+      durationMillis = when {
+        reducedMotion -> 0
+        focusedItem?.squareArtwork == true -> 100
+        else -> 240
+      },
       easing = FastOutSlowInEasing,
     )
   val bg1 by animateColorAsState(targetValue = targetBg1, animationSpec = bgAnimSpec, label = "duoStageBg1")
@@ -1223,10 +1191,16 @@ private fun StageItemText(item: DuoPreviewItem, tokens: DuoStageThemeTokens) {
   val fraction = item.progressFraction
   if (fraction != null && fraction > 0.01f) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      val label =
+      val resume = item.videoForThumb
+        ?.takeIf { item.kind == DuoPreviewKind.VIDEO && !it.isAudio }
+        ?.let { stageResumeSeconds(it.duration, fraction) }
+      val label = if (resume != null) {
+        duoRes.getString(DuoR.string.duo_video_resume, android.text.format.DateUtils.formatElapsedTime(resume))
+      } else {
         item.progressLabel.ifBlank {
           duoRes.getString(DuoR.string.duo_progress, (fraction.coerceIn(0f, 1f) * 100f).toInt())
         }
+      }
       Text(
         text = label,
         color = tokens.subtitleColor,

@@ -109,6 +109,7 @@
     <string name="duo_grant">"Allow storage and media access on the lower screen"</string>
     <string name="duo_liked">"Added to favorites"</string>
     <string name="duo_unliked">"Removed from favorites"</string>
+    <string name="duo_video_resume">"Last played to %1$s"</string>
     <string name="duo_progress">"%1$d%% watched"</string>
     <string name="duo_preview">"Preview %1$s (%2$s) · Release to seek · B Cancel"</string>
     <string name="duo_track">"Track %1$s"</string>

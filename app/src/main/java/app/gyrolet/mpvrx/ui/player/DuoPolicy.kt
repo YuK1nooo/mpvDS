@@ -877,3 +877,17 @@ internal fun lowerNeedsAudioFeatures(
     panelVisible: Boolean,
     waveVisible: Boolean,
 ): Boolean = waveVisible || (!duoDeck && panelVisible)
+
+/** Local cover timestamp is independent of requested pixels and playback history. */
+internal fun videoCoverTimeUs(durationMs: Long, percent: Float): Long {
+  if (durationMs <= 0L) return 0L
+  val safeEndMs = (durationMs - 100L).coerceAtLeast(0L)
+  val fraction = if (percent.isFinite()) percent.coerceIn(0f, 100f) / 100.0 else 0.0
+  return (minOf(durationMs * fraction, safeEndMs.toDouble()) * 1000.0).toLong()
+}
+
+internal fun stageResumeSeconds(durationMs: Long, fraction: Float): Long? {
+  if (durationMs <= 0L || !fraction.isFinite() || fraction <= 0f || fraction >= 1f) return null
+  val seconds = durationMs / 1000L
+  return kotlin.math.round(seconds * fraction.toDouble()).toLong().takeIf { it in 1 until seconds }
+}

@@ -357,6 +357,11 @@ fun VideoCard(
   val duoPreview =
     remember(
       video.path,
+      video.uri,
+      video.size,
+      video.dateModified,
+      video.duration,
+      isWatched,
       video.title,
       video.displayName,
       video.bucketDisplayName,
@@ -369,9 +374,9 @@ fun VideoCard(
       progressPercentage,
       retainedThumbnail,
     ) {
-      val progress = progressPercentage?.takeIf { it > 0.01f }?.coerceIn(0f, 1f)
+      val progress = progressPercentage?.takeIf { !isWatched && it > 0.01f }?.coerceIn(0f, 1f)
       DuoPreviewItem(
-        id = "video:${video.path}",
+        id = app.gyrolet.mpvrx.ui.player.videoStageId(video),
         kind = DuoPreviewKind.VIDEO,
         title = video.displayName.ifBlank { video.title },
         subtitle = video.bucketDisplayName,

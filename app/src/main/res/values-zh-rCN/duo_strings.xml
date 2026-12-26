@@ -109,6 +109,7 @@
     <string name="duo_grant">"请在下屏完成存储与媒体访问授权"</string>
     <string name="duo_liked">"已添加到喜欢"</string>
     <string name="duo_unliked">"已取消喜欢"</string>
+    <string name="duo_video_resume">"上次播放至 %1$s"</string>
     <string name="duo_progress">"已观看 %1$d%%"</string>
     <string name="duo_preview">"预览 %1$s (%2$s) · 回中跳转 · B 取消"</string>
     <string name="duo_track">"曲目 %1$s"</string>
