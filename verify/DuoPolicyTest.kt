@@ -466,6 +466,10 @@ private fun checkDirectoryLoading() = runBlocking {
 }
 
 fun main() {
+    check(!lowerNeedsAudioFeatures(true, true, false))
+    check(lowerNeedsAudioFeatures(true, false, true))
+    check(lowerNeedsAudioFeatures(false, true, false))
+    check(!lowerNeedsAudioFeatures(false, false, false))
     fun idle(uri: String, active: Long = 1L, work: Boolean = false, plain: Boolean = true) =
         canIdleMusicTimeline(uri, uri, true, plain, 1L, active, work)
     check(idle("/storage/song") && idle("content://media/audio/42") && idle("file:///local"))

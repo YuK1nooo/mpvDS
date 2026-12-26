@@ -1536,9 +1536,10 @@ fun AudioPlayerControls(
       sheetSettled &&
       inAppSheet?.isVisible != false &&
       !isSheetOpen &&
-      (
-        lowerVisualizerShown ||
-          (audioWavySeekbar && !isLyricsFullscreen)
+      app.gyrolet.mpvrx.ui.player.lowerNeedsAudioFeatures(
+        duoDeck = isDuoLowerDeck,
+        panelVisible = lowerVisualizerShown,
+        waveVisible = audioWavySeekbar && !isLyricsFullscreen,
       )
   val upperVisualizerConsumer =
     duoMusicVisible &&

@@ -871,3 +871,9 @@ internal enum class LidAudioWakeLockKind {
 }
 
 internal val LidAudioPowerPerf = LidAudioPowerCounters()
+
+internal fun lowerNeedsAudioFeatures(
+    duoDeck: Boolean,
+    panelVisible: Boolean,
+    waveVisible: Boolean,
+): Boolean = waveVisible || (!duoDeck && panelVisible)
