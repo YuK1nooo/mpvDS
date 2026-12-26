@@ -10,6 +10,8 @@ internal object MusicLid {
     private val windows = mutableMapOf<Any, Window>()
     private val state = MutableStateFlow(false)
     val hidden = state.asStateFlow()
+    @Volatile var revision = 0L
+        private set
 
     // Main thread only. Missing windows (including during recreation) fail open.
     fun window(token: Any, host: Any, side: LidAudioWindowKind, visible: Boolean?) {
@@ -19,6 +21,7 @@ internal object MusicLid {
         val next = known && pair.none { it.visible }
         if (next != state.value) {
             MusicTrace.edge(next, known)
+            revision++
             state.value = next
         }
     }
@@ -110,4 +113,18 @@ internal object MusicTrace {
             counts.getOrPut(name) { IntArray(2) }[if (at < LID_AUDIO_HIDDEN_SETTLE_MS) 0 else 1]++
         }
     }
+}
+
+internal fun canIdleMusicTimeline(
+    original: String,
+    playable: String,
+    audio: Boolean,
+    plainLocal: Boolean,
+    generation: Long,
+    activeGeneration: Long,
+    preciseWork: Boolean,
+): Boolean {
+    fun local(uri: String) = uri.startsWith("/") || uri.startsWith("file:///") || uri.startsWith("content://media/")
+    return audio && plainLocal && !preciseWork && generation > 0 && generation == activeGeneration &&
+        local(original) && local(playable)
 }

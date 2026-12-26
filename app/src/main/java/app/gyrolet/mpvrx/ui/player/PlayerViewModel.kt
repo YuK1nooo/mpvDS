@@ -2841,6 +2841,42 @@ class PlayerViewModel(
     val versionProperty: String,
   )
 
+  private val musicStickPreview = MutableStateFlow(false)
+  private val precisionChanges = MutableStateFlow(0L)
+
+  internal fun setMusicStickPreview(active: Boolean) {
+    musicStickPreview.value = active
+  }
+
+  private fun mayIdleMusicTimeline(): Boolean {
+    if (!hostedInBrowser || !MusicLid.hidden.value || !mpvCoreReadyState.value) return false
+    val session = PlaybackSession.state.value
+    val item = session.currentItem ?: return false
+    if (session.phase != PlaybackPhase.READY && session.phase != PlaybackPhase.BACKGROUND) return false
+    val sync = syncplayManager.state.value
+    val loop = _abLoopState.value
+    return canIdleMusicTimeline(
+      item.originalUri, item.playableUri,
+      audio = isAudioOnly.value && item.declaredMediaKind() == DeclaredPlaybackMediaKind.AUDIO,
+      plainLocal = item.audiobook == null && item.networkSource == null && item.torrentFileIndex == null &&
+        !isLiveMedia.value && item.stableId.isNotBlank(),
+      generation = session.generation,
+      activeGeneration = session.activeGeneration,
+      preciseWork = session.isBuffering || mpvSeekingState.value == true || isScrubHoldingPosition() ||
+        musicStickPreview.value || _pendingChapterSeek.value != null || skipSegmentsSnapshot.isNotEmpty() ||
+        loop.a != null || loop.b != null || _isRealtimeSubsActive.value || sync.isConnected || sync.isConnecting,
+    )
+  }
+
+  // Subscribe only while idle. Recheck the live snapshot on each change, including the initial emission.
+  private suspend fun awaitMusicTimeline() {
+    combine<Any?, Boolean>(
+      MusicLid.hidden, PlaybackSession.state, mpvCoreReadyState, isAudioOnly, isLiveMedia,
+      _isRealtimeSubsActive, _abLoopState, syncplayManager.state, mpvSeekingState, musicStickPreview,
+      _pendingChapterSeek, _skipSegments, precisionChanges,
+    ) { mayIdleMusicTimeline() }.first { !it }
+  }
+
   init {
     syncAmbientParamsForStyle(_ambientStyle.value)
     viewModelScope.launch {
@@ -2967,8 +3003,15 @@ class PlayerViewModel(
     //   500 ms  – uninterrupted playback
     //   1000 ms – paused
     viewModelScope.launch(playbackStateDispatcher) {
+      var resumed = false
       while (isActive) {
-        val playbackPhase = PlaybackSession.state.value.phase
+        if (mayIdleMusicTimeline()) {
+          awaitMusicTimeline()
+          resumed = true
+          continue
+        }
+        val session = PlaybackSession.state.value
+        val playbackPhase = session.phase
         val hasActiveTimeline = playbackPhase == PlaybackPhase.READY || playbackPhase == PlaybackPhase.BACKGROUND
         if (!mpvCoreReadyState.value || !hasActiveTimeline) {
           // A collapsed in-app sheet keeps its state for the session; it must not keep waking up.
@@ -2976,9 +3019,15 @@ class PlayerViewModel(
           continue
         }
         runCatching {
-          MusicTrace.hit("poll")
+          val revision = MusicLid.revision
+          val request = scrubSerial.get()
+          MusicTrace.hit(if (resumed) "resume" else "poll")
+          resumed = false
           val time = PlaybackSession.getPropertyDouble("time-pos")
-          if (time != null) {
+          val current = PlaybackSession.state.value
+          if (time != null && (!hostedInBrowser ||
+              (mpvCoreReadyState.value && revision == MusicLid.revision && request == scrubSerial.get() &&
+                current.generation == session.generation && current.currentItem?.queueEntryId == session.currentItem?.queueEntryId))) {
             publishPrecisePosition(time)
             maybeAutoSkipIntro(time)
           }
@@ -2988,9 +3037,11 @@ class PlayerViewModel(
           }
         }
         if (paused == true && !app.gyrolet.mpvrx.App.isInForeground) {
-          PlaybackSession.state.first {
-            !it.paused || it.phase !in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND)
-          }
+          val hidden = MusicLid.hidden.value
+          combine(PlaybackSession.state, MusicLid.hidden) { state, nowHidden ->
+            !state.paused || state.phase !in setOf(PlaybackPhase.READY, PlaybackPhase.BACKGROUND) ||
+              (hostedInBrowser && hidden != nowHidden)
+          }.first { it }
           continue
         }
         val intervalMs =
@@ -6179,7 +6230,10 @@ class PlayerViewModel(
     if (!position.isFinite()) return
     _pendingChapterSeek.value = null
     val target = clampSeekTarget(position.toDouble())
-    isGestureSeeking = true
+    if (!isGestureSeeking) {
+      isGestureSeeking = true
+      precisionChanges.update { it + 1 }
+    }
     _precisePosition.value = target.toFloat()
     if (abs(target - lastScrubTarget) < SCRUB_SEEK_STEP_SECONDS) return
     cancelFrameSeek()
@@ -6234,6 +6288,7 @@ class PlayerViewModel(
     val serial = scrubSerial.incrementAndGet()
     // A drag or swipe in progress owns the thumb itself; only the end of a scrub holds it on a target.
     settlingScrubSerial.set(if (isFinal) serial else 0L)
+    if (isFinal) precisionChanges.update { it + 1 }
     scrubSeekWorker.start()
     scrubSeeks.trySend(
       ScrubSeek(

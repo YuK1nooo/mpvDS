@@ -466,6 +466,13 @@ private fun checkDirectoryLoading() = runBlocking {
 }
 
 fun main() {
+    fun idle(uri: String, active: Long = 1L, work: Boolean = false, plain: Boolean = true) =
+        canIdleMusicTimeline(uri, uri, true, plain, 1L, active, work)
+    check(idle("/storage/song") && idle("content://media/audio/42") && idle("file:///local"))
+    check(!idle("https://example.org/song") && !idle("content://cloud/audio/42"))
+    check(!idle("/a", active = 2L) && !idle("/a", work = true) && !idle("/a", plain = false))
+    check(!canIdleMusicTimeline("/a", "/a", false, true, 1L, 1L, false))
+    check(!canIdleMusicTimeline("/a", "https://example.org", true, true, 1L, 1L, false))
     val top = Any()
     val bottom = Any()
     val owner = Any()

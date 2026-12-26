@@ -1773,6 +1773,7 @@ fun AudioPlayerControls(
   LaunchedEffect(duoTrackKey, isSheetOpen, overlayVisible, showInPlaceLyrics, isLyricsFullscreen, duoMusicVisible) {
     if (duoMusicSeekPreview != null) {
       duoInput?.cancelRightStick(false)
+      viewModel.setMusicStickPreview(false)
       duoMusicSeekPreview = null
     }
   }
@@ -1824,18 +1825,22 @@ fun AudioPlayerControls(
             duoMusicVolumeToken++
           },
           onSeekPreview = { baseSec, targetSec, deltaSec ->
+            viewModel.setMusicStickPreview(true)
             duoMusicSeekPreview = Triple(baseSec, targetSec, deltaSec)
           },
           onSeekCommit = { targetSec ->
+            viewModel.setMusicStickPreview(false)
             duoMusicSeekPreview = null
             viewModel.seekAudioTo(targetSec.toFloat())
           },
           onSeekCancel = {
+            viewModel.setMusicStickPreview(false)
             duoMusicSeekPreview = null
           },
         )
       duoInput.rightStickTarget = target
       onDispose {
+        viewModel.setMusicStickPreview(false)
         if (duoInput.rightStickTarget === target) duoInput.rightStickTarget = null
       }
     }
