@@ -307,3 +307,24 @@ hall = source218('preferences/HallOfFameScreen.kt')
 assert '.duoScroll(gridState)' in hall and hall.count('.tvFocusHighlight(') >= 9
 assert '.duoTouchOnly()' in hall and 'R.string.no_app_for_action' in hall
 print('PASS v0.2.18 directory events, music transitions and Hall of Fame wiring')
+
+# v0.3.0: keep native updates and visible effects independent from hidden polling.
+vm030 = source218('player/PlayerViewModel.kt')
+lid030 = source218('player/MusicLid.kt')
+assert 'pair.first().host === pair.last().host' in lid030 and 'pair.none { it.visible }' in lid030
+assert 'MusicLid.window(token, host, musicSide, null)' in source218('player/LidAudioVisibility.kt')
+assert all(token in vm030 for token in (
+    'if (mayIdleMusicTimeline())', 'awaitMusicTimeline()', 'current.generation == session.generation',
+    'request == scrubSerial.get()', 'PlaybackSession.propInt["time-pos"].collect',
+    'PlaybackSession.getPropertyDouble("time-pos")?.let(::publishPrecisePosition)',
+    'skipSegmentsSnapshot.isNotEmpty()', 'musicStickPreview.value', 'sync.isConnected',
+    'seekBarVisibleForPolling || controlsVisibleForPolling -> 100L',
+))
+assert 'duoDeck = isDuoLowerDeck' in audio218 and 'waveVisible = audioWavySeekbar && !isLyricsFullscreen' in audio218
+assert 'localVisualizerConsumer || upperVisualizerConsumer' in audio218
+assert 'kotlinx.coroutines.delay(180L)' in audio218 and 'DuoMusicBridge.upperVisualizerRequested' in audio218
+events030 = fs.split('PlaybackStateEvents.changes', 1)[1].split('// Apply sorting', 1)[0]
+assert events030.index('DirectoryPlaybackIndex.classify') < events030.index('.conflate()') < events030.index('applyPlaybackState(items)')
+assert 'collectLatest' not in events030 and 'videoPlaybackIdentifiers(video)' in fs
+assert 'playbackIndex = DirectoryPlaybackIndex(items, keys)' in fs and 'index.listing !== items' in seq
+print('PASS v0.3.0 hidden music polling, capture demand and directory event filtering')
