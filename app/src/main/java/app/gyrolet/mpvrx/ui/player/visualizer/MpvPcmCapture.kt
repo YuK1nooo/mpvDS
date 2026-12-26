@@ -130,6 +130,7 @@ internal class MpvPcmCapture : AudioCaptureSource {
     private fun capture() {
       if (!running) return
       // A failure costs only this capture; an exception would end the schedule.
+      app.gyrolet.mpvrx.ui.player.MusicTrace.hit("PCM")
       val _ = runCatching { captureOnce() }
     }
 
@@ -143,6 +144,7 @@ internal class MpvPcmCapture : AudioCaptureSource {
       keepRegistered(now, advancing)
       // A position that stopped moving is a stall the session did not report: nothing is heard.
       val rate = if (positionUs != null && stillCaptures <= STILL_CAPTURES && audible()) cut(positionUs) else 0
+      if (rate == 0) app.gyrolet.mpvrx.ui.player.MusicTrace.hit("empty")
       deliver(rate)
     }
 

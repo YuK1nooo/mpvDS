@@ -67,6 +67,7 @@ class AudioSpectrumAnalyzer(
         // Sources report this value in milliHertz, as Android's Visualizer does, while band cutoffs use Hz.
         onSamplingRate = { rate -> sampleRate = (rate / 1000).coerceAtLeast(8_000) },
       )
+      app.gyrolet.mpvrx.ui.player.MusicTrace.source(true)
       captureSource = source
     }
   }
@@ -139,6 +140,7 @@ class AudioSpectrumAnalyzer(
    * 64 logarithmic spectrum bands, spectral flux for transient beat detection, and AGC.
    */
   fun processFftData(fft: ByteArray) {
+        app.gyrolet.mpvrx.ui.player.MusicTrace.hit("FFT")
     if (fft.size < 8) return
     val captureSize = fft.size
     val halfSize = captureSize / 2
@@ -317,6 +319,7 @@ class AudioSpectrumAnalyzer(
   @Synchronized
   fun stop(resetFeatures: Boolean = true) {
     captureSource?.release()
+    if (captureSource != null) app.gyrolet.mpvrx.ui.player.MusicTrace.source(false)
     captureSource = null
     if (resetFeatures) {
       features.reset()

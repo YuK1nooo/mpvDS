@@ -175,6 +175,7 @@ object DuoPreferencesScreen : ScrollableSettingsScreen {
                   onValueChange = { enabled ->
                     perfEnabled = enabled
                     LidAudioPowerPerf.setEnabled(enabled, SystemClock.uptimeMillis())
+                                    app.gyrolet.mpvrx.ui.player.configureMusicTrace(context)
                     perfSnapshot = ""
                   },
                   title = { Text("In-memory counters (debug only)") },
@@ -190,6 +191,7 @@ object DuoPreferencesScreen : ScrollableSettingsScreen {
                   TextButton(
                     onClick = {
                       LidAudioPowerPerf.reset(SystemClock.uptimeMillis())
+                                    app.gyrolet.mpvrx.ui.player.configureMusicTrace(context)
                       perfSnapshot = "Counters reset."
                     },
                   ) { Text("Reset") }
@@ -209,7 +211,7 @@ object DuoPreferencesScreen : ScrollableSettingsScreen {
                           else -> "未测（尚无完整或进行中的全隐藏区间）"
                         }
                       perfSnapshot =
-                        "隐藏统计：$hidden\n" +
+                        app.gyrolet.mpvrx.ui.player.MusicTrace.summary() + "\n隐藏统计：$hidden\n" +
                           snapshot.entries.joinToString(separator = "\n") { "${it.key}=${it.value}" }
                     },
                   ) { Text("Read") }

@@ -294,6 +294,7 @@ open class MainActivity : AppCompatActivity() {
         }
       }
       if (duoActive) {
+          app.gyrolet.mpvrx.ui.player.rememberWindowRenderVisible(app.gyrolet.mpvrx.ui.player.LidAudioWindowKind.UPPER, this@MainActivity)
         Box(modifier = Modifier.fillMaxSize()) {
           if (usePreviewStage) {
             MpvrxTheme {
@@ -371,6 +372,7 @@ open class MainActivity : AppCompatActivity() {
       AppWallpaperHost {
         val musicSheet = rememberInAppMusicSheetState()
         if (duoActive && app.gyrolet.mpvrx.ui.player.LocalDuoInput.current != null) {
+            app.gyrolet.mpvrx.ui.player.rememberWindowRenderVisible(app.gyrolet.mpvrx.ui.player.LidAudioWindowKind.LOWER, this@MainActivity)
           androidx.compose.runtime.DisposableEffect(musicSheet) {
             duoAudio.sheet = musicSheet
             onDispose { duoAudio.detach(musicSheet) }

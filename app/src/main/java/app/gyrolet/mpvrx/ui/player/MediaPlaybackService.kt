@@ -2787,6 +2787,7 @@ class MediaPlaybackService :
           watchedThreshold = browserPreferences.watchedThreshold.get(),
         )
       playbackStateRepository.upsert(playbackState)
+            app.gyrolet.mpvrx.ui.player.MusicTrace.hit("save")
       PlaybackStateEvents.notifyChanged(identifier)
     }.onFailure { error ->
       Log.e(TAG, "Error saving playback state from service", error)

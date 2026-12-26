@@ -538,7 +538,7 @@ class LyricsRepository(
     query: LyricsFetchQuery,
     mediaPath: String?,
   ): ProviderOutcome =
-    when (val outcome = registry.fetch(provider, query)) {
+    when (val outcome = registry.fetch(provider, query).also { app.gyrolet.mpvrx.ui.player.MusicTrace.hit("provider") }) {
       is ProviderOutcome.Found ->
         if (outcome.lyrics.isValid() && outcome.lyrics.fitsLength(query.durationMs)) {
           val shaped = outcome.lyrics.withBackgroundVocals()

@@ -657,19 +657,35 @@ internal class LidAudioPowerCounters {
     if (enabledFlag) block()
   }
 
-  fun onFrame() = count { frames.incrementAndGet() }
+  fun onFrame() = count {
+        MusicTrace.hit("UI")
+        frames.incrementAndGet()
+    }
 
-  fun onGlFrame() = count { glFrames.incrementAndGet() }
+  fun onGlFrame() = count {
+        MusicTrace.hit("GL")
+        glFrames.incrementAndGet()
+    }
 
-  fun onSyntheticFrame() = count { syntheticFrames.incrementAndGet() }
+  fun onSyntheticFrame() = count {
+        MusicTrace.hit("synth")
+        syntheticFrames.incrementAndGet()
+    }
 
-  fun onDecayFrame() = count { decayFrames.incrementAndGet() }
+  fun onDecayFrame() = count {
+        MusicTrace.hit("decay")
+        decayFrames.incrementAndGet()
+    }
 
-  fun onRealCaptureSample() = count { realCaptureSamples.incrementAndGet() }
+  fun onRealCaptureSample() = count {
+        MusicTrace.hit("samples")
+        realCaptureSamples.incrementAndGet()
+    }
 
   fun onProgressUpdate(kind: LidAudioWindowKind? = null) {
     if (!enabledFlag) return
-    progressUpdates.incrementAndGet()
+    MusicTrace.hit(kind?.name ?: "progress")
+        progressUpdates.incrementAndGet()
     when (kind) {
       LidAudioWindowKind.LOWER -> progressLowerUpdates.incrementAndGet()
       LidAudioWindowKind.UPPER -> progressUpperUpdates.incrementAndGet()

@@ -4,6 +4,7 @@ package app.gyrolet.mpvrx.ui.player
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
+import app.gyrolet.mpvrx.ui.player.controls.components.sheets.readMediaOutputDevices
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
@@ -208,7 +209,10 @@ internal fun <T> StateFlow<T>.collectAsStateRenderVisible(
  * both the window and its display are off, while the service continues audio playback untouched.
  */
 @Composable
-internal fun rememberWindowRenderVisible(): Boolean {
+internal fun rememberWindowRenderVisible(
+    musicSide: LidAudioWindowKind? = null,
+    host: Any? = null,
+): Boolean {
   val view = LocalView.current
   val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
   val gate = remember(view) { LidAudioVisibilityGate() }
@@ -219,7 +223,7 @@ internal fun rememberWindowRenderVisible(): Boolean {
     mutableStateOf(gate.visible)
   }
   val token = remember(view) { Any() }
-  DisposableEffect(view, lifecycleOwner) {
+  DisposableEffect(view, lifecycleOwner, musicSide, host) {
     val handler = Handler(Looper.getMainLooper())
     var lastRecorded: Boolean? = null
     var api34Registration: Any? = null
@@ -251,7 +255,11 @@ internal fun rememberWindowRenderVisible(): Boolean {
           nowMs = SystemClock.uptimeMillis(),
         )
       }
-      LidAudioRenderRegistry.update(token, next)
+      if (musicSide != null && host != null) {
+                val attached = view.isAttachedToWindow && view.display != null
+                MusicLid.window(token, host, musicSide, next.takeIf { attached })
+            }
+            LidAudioRenderRegistry.update(token, next)
       if (next != visible) visible = next
     }
 
@@ -303,7 +311,8 @@ internal fun rememberWindowRenderVisible(): Boolean {
     refresh()
 
     onDispose {
-      LidAudioRenderRegistry.remove(token)
+      if (musicSide != null && host != null) MusicLid.window(token, host, musicSide, null)
+            LidAudioRenderRegistry.remove(token)
       LidAudioPowerPerf.onWindowRemoved(token, SystemClock.uptimeMillis())
       lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
       view.removeOnAttachStateChangeListener(attachListener)
@@ -321,4 +330,27 @@ internal fun rememberWindowRenderVisible(): Boolean {
     }
   }
   return visible
+}
+
+internal fun configureMusicTrace(context: Context) {
+    if (!LidAudioPowerPerf.enabled) {
+        MusicTrace.reset()
+        return
+    }
+    val app = context.applicationContext
+    MusicTrace.reset(SystemClock::elapsedRealtime) {
+        val up = SystemClock.uptimeMillis()
+        val stamp = MusicStamp(
+            SystemClock.elapsedRealtime(), up, android.os.Process.getElapsedCpuTime(),
+            LidAudioPowerPerf.snapshot(up)["wakeLockMs"] ?: 0L,
+        )
+        // Query only route types, off the visibility callback. Never retain device identifiers.
+        java.util.concurrent.ForkJoinPool.commonPool().execute {
+            stamp.route = runCatching {
+                val manager = app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                manager.readMediaOutputDevices()?.joinToString { it.type.toString() }?.ifEmpty { "?" }
+            }.getOrNull() ?: "?"
+        }
+        stamp
+    }
 }

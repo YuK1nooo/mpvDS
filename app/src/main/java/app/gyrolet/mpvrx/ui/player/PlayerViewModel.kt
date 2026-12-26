@@ -2976,6 +2976,7 @@ class PlayerViewModel(
           continue
         }
         runCatching {
+          MusicTrace.hit("poll")
           val time = PlaybackSession.getPropertyDouble("time-pos")
           if (time != null) {
             publishPrecisePosition(time)
@@ -3552,6 +3553,7 @@ class PlayerViewModel(
         launch { PlaybackSession.propBoolean["pause"].collect { _paused.value = it } }
         launch {
           PlaybackSession.propInt["time-pos"].collect {
+            MusicTrace.hit("native")
             _pos.value = it
             // Like mpv-android's time-pos observer: a seek reaches the UI now, not on the next poll.
             val phase = PlaybackSession.state.value.phase

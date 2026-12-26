@@ -907,9 +907,12 @@ private fun AudioSpectrumCaptureEffect(
     val analyzer = if (enabled && visible && canCapture && isLifecycleStarted) AudioSpectrumAnalyzer(features) else null
     val job =
       scope.launch(Dispatchers.Default) {
+        var attempted = false
         while (isActive && analyzer != null) {
           val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
           if (!analyzerActive.get() || !captureFresh) {
+            if (attempted) app.gyrolet.mpvrx.ui.player.MusicTrace.hit("retry")
+                        attempted = true
             analyzerActive.set(analyzer.start(0).isSuccess)
           }
           kotlinx.coroutines.delay(if (analyzerActive.get()) 1_500L else 400L)

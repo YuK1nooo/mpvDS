@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = [
+    ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/player/MusicLid.kt",
     ROOT / "app/src/main/java/app/gyrolet/mpvrx/utils/permission/StorageRoutes.kt",
     ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/player/DuoPolicy.kt",
     ROOT / "app/src/main/java/app/gyrolet/mpvrx/ui/player/DuoInput.kt",

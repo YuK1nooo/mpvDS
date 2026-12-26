@@ -466,6 +466,30 @@ private fun checkDirectoryLoading() = runBlocking {
 }
 
 fun main() {
+    val top = Any()
+    val bottom = Any()
+    val owner = Any()
+    var timestamp = 100L
+    MusicTrace.reset({ timestamp }) { MusicStamp(timestamp, timestamp, timestamp, 0) }
+    MusicLid.window(top, owner, LidAudioWindowKind.UPPER, false)
+    check(!MusicLid.hidden.value)
+    MusicLid.window(bottom, Any(), LidAudioWindowKind.LOWER, false)
+    check(!MusicLid.hidden.value)
+    MusicLid.window(bottom, owner, LidAudioWindowKind.LOWER, false)
+    check(MusicLid.hidden.value)
+    MusicTrace.hit("poll")
+    timestamp += 2000
+    MusicTrace.hit("FFT")
+    timestamp++
+    MusicLid.window(top, owner, LidAudioWindowKind.UPPER, true)
+    check(!MusicLid.hidden.value)
+    check("poll=1/0" in MusicTrace.summary() && "FFT=0/1" in MusicTrace.summary())
+    MusicLid.window(top, owner, LidAudioWindowKind.UPPER, false)
+    MusicLid.window(bottom, owner, LidAudioWindowKind.LOWER, null)
+    check(!MusicLid.hidden.value && "Insufficient" in MusicTrace.summary())
+    MusicLid.window(top, owner, LidAudioWindowKind.UPPER, null)
+    MusicTrace.reset()
+
   checkDirectoryLoading()
   checkLidAudioPowerPolicy()
   checkDuoPreviewPolicy()
