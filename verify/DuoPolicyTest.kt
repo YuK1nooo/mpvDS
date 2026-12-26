@@ -1,6 +1,8 @@
 package app.gyrolet.mpvrx.ui.player
 
 import app.gyrolet.mpvrx.ui.browser.filesystem.DirectoryLoadSequence
+import app.gyrolet.mpvrx.ui.browser.filesystem.DirectoryPlaybackIndex
+import app.gyrolet.mpvrx.ui.browser.filesystem.DirectoryPlaybackIndex.Decision
 import app.gyrolet.mpvrx.ui.browser.filesystem.collectDirectoryChanges
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
@@ -466,6 +468,16 @@ private fun checkDirectoryLoading() = runBlocking {
 }
 
 fun main() {
+    val listing = listOf("video")
+    val index = DirectoryPlaybackIndex(listing, setOf("path", "uri", "zip"))
+    check(DirectoryPlaybackIndex.classify(listing, index, "music") == Decision.SKIP)
+    check(DirectoryPlaybackIndex.classify(listing, null, "music") == Decision.STALE)
+    check(DirectoryPlaybackIndex.classify(listing.toMutableList(), index, "music") == Decision.STALE)
+    check(DirectoryPlaybackIndex.classify(listing, index, " ") == Decision.BULK)
+    check(DirectoryPlaybackIndex.classify(emptyList<String>(), index, "music") == Decision.EMPTY)
+    for (key in listOf("path", "uri", "zip")) {
+        check(DirectoryPlaybackIndex.classify(listing, index, key) == Decision.MATCH)
+    }
     check(!lowerNeedsAudioFeatures(true, true, false))
     check(lowerNeedsAudioFeatures(true, false, true))
     check(lowerNeedsAudioFeatures(false, true, false))

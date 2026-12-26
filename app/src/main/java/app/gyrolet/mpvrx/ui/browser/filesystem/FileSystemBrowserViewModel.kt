@@ -23,7 +23,6 @@ import app.gyrolet.mpvrx.preferences.FolderSortType
 import app.gyrolet.mpvrx.preferences.FoldersPreferences
 import app.gyrolet.mpvrx.repository.MediaFileRepository
 import app.gyrolet.mpvrx.ui.browser.base.BaseBrowserViewModel
-import app.gyrolet.mpvrx.ui.player.PlaybackIdentity
 import app.gyrolet.mpvrx.utils.history.RecentlyPlayedOps
 import app.gyrolet.mpvrx.utils.logging.Log
 import app.gyrolet.mpvrx.utils.media.MediaLibraryEvents
@@ -49,6 +48,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import app.gyrolet.mpvrx.ui.player.MusicTrace
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -91,6 +95,8 @@ class FileSystemBrowserViewModel(
 
   // Unsorted items from filesystem scan - before sorting is applied
   // Similar to Fossify's items list before sorting
+  @Volatile private var playbackIndex: DirectoryPlaybackIndex? = null
+  private val playbackMutex = Mutex()
   private val unsortedItemsState = MutableStateFlow<List<FileSystemItem>>(emptyList())
 
   private data class ItemChange(
@@ -208,11 +214,18 @@ class FileSystemBrowserViewModel(
     }
 
     viewModelScope.launch(Dispatchers.IO) {
-      PlaybackStateEvents.changes.collectLatest {
-        if (unsortedItemsState.value.isNotEmpty()) {
-          applyPlaybackState(unsortedItemsState.value)
+      PlaybackStateEvents.changes
+        .filter { id ->
+          val decision = DirectoryPlaybackIndex.classify(unsortedItemsState.value, playbackIndex, id)
+          MusicTrace.hit(decision.name)
+          decision != DirectoryPlaybackIndex.Decision.SKIP && decision != DirectoryPlaybackIndex.Decision.EMPTY
         }
-      }
+        // Every pass reads all saved states. Keep a trailing pass for events received during a read.
+        .conflate()
+        .collect {
+          val items = unsortedItemsState.value
+          if (items.isNotEmpty()) applyPlaybackState(items)
+        }
     }
 
     // Apply sorting whenever items or sort preferences change
@@ -773,6 +786,7 @@ class FileSystemBrowserViewModel(
           }
           if (volumes != null && singleRoot == null) {
             val roots = volumes
+            playbackIndex = null
             unsortedItemsState.value = roots
             loadedDirectoryPath = path
             reconcileItemChanges(path, roots, scanRevision)
@@ -842,6 +856,7 @@ class FileSystemBrowserViewModel(
                 ensureActive()
                 val items = withVideos(scannedItems, known.videos)
 
+                playbackIndex = null
                 unsortedItemsState.value = items
                 _isLoading.value = false
                 loadedDirectoryPath = path
@@ -868,6 +883,7 @@ class FileSystemBrowserViewModel(
                     }
                   ensureActive()
                   val enrichedItems = withVideos(items, probed)
+                  playbackIndex = null
                   unsortedItemsState.value = enrichedItems
                   applyPlaybackState(enrichedItems)
                 }
@@ -911,6 +927,7 @@ class FileSystemBrowserViewModel(
   ) {
     if (loadedDirectoryPath == path && unsortedItemsState.value.isNotEmpty()) return
     _error.value = error.message
+    playbackIndex = null
     unsortedItemsState.value = emptyList()
     _videoFilesWithPlayback.value = emptyMap()
     _newVideoIds.value = emptySet()
@@ -922,6 +939,16 @@ class FileSystemBrowserViewModel(
    * Based on playback state tracking (not directly in Fossify, but similar pattern)
    */
   private suspend fun applyPlaybackState(items: List<FileSystemItem>) {
+    playbackMutex.withLock {
+      withContext(Dispatchers.IO) {
+        val current = unsortedItemsState.value
+        if (current == items) publishPlaybackState(current)
+      }
+    }
+  }
+
+  private suspend fun publishPlaybackState(items: List<FileSystemItem>) {
+    val keys = hashSetOf<String>()
     val videoFiles = items.filterIsInstance<FileSystemItem.VideoFile>()
     val playbackStates = playbackStateRepository.getAllPlaybackStates().associateBy { it.mediaTitle }
     val playbackMap = mutableMapOf<Long, Float>()
@@ -936,18 +963,8 @@ class FileSystemBrowserViewModel(
 
     videoFiles.forEach { videoFile ->
       val video = videoFile.video
-      val playbackIdentifiers =
-        if (app.gyrolet.mpvrx.BuildConfig.SCOPED_STORAGE_ONLY) {
-          app.gyrolet.mpvrx.ui.browser.videolist
-            .videoPlaybackIdentifiers(video)
-        } else {
-          linkedSetOf(
-            PlaybackIdentity.forLocalPath(video.path),
-            PlaybackIdentity.forUri(video.uri.toString()),
-            PlaybackIdentity.forUri(video.path),
-            PlaybackIdentity.forUri("file://${video.path}"),
-          )
-        }
+      val playbackIdentifiers = app.gyrolet.mpvrx.ui.browser.videolist.videoPlaybackIdentifiers(video)
+      keys.addAll(playbackIdentifiers)
       val playbackState = playbackIdentifiers.firstNotNullOfOrNull { playbackStates[it] }
       // ZIP entries are never probed; the shared builder recovers their duration from the saved state.
       val sharedInfo =
@@ -994,7 +1011,8 @@ class FileSystemBrowserViewModel(
     }
 
     withContext(Dispatchers.Main.immediate) {
-      if (unsortedItemsState.value != items) return@withContext
+      if (unsortedItemsState.value !== items) return@withContext
+      playbackIndex = DirectoryPlaybackIndex(items, keys)
       _videoFilesWithPlayback.value = playbackMap
       _newVideoIds.value = newIds
       _watchedVideoIds.value = watchedIds

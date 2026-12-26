@@ -28,3 +28,19 @@ internal class DirectoryLoadSequence {
     if (seq == get()) onCurrent()
   }
 }
+
+/** Only a known miss against the very same immutable listing can be discarded. */
+internal class DirectoryPlaybackIndex(val listing: List<*>, private val keys: Set<String>) {
+  enum class Decision { EMPTY, BULK, STALE, MATCH, SKIP }
+
+  companion object {
+    fun classify(items: List<*>, index: DirectoryPlaybackIndex?, id: String): Decision =
+      when {
+        items.isEmpty() -> Decision.EMPTY
+        id.isBlank() -> Decision.BULK
+        index == null || index.listing !== items -> Decision.STALE
+        id in index.keys -> Decision.MATCH
+        else -> Decision.SKIP
+      }
+  }
+}
